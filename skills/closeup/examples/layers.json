@@ -1,0 +1,71 @@
+{
+  "output": {
+    "width": 1920,
+    "height": 1080,
+    "fps": 60,
+    "dpr": 2
+  },
+  "shots": [
+    {
+      "duration": 5,
+      "source": {
+        "type": "html",
+        "src": "demo-ui.html",
+        "width": 1440,
+        "height": 900,
+        "fullPage": true
+      },
+      "look": "studio-light",
+      "plane": {
+        "shadow": 0.3,
+        "extend": true
+      },
+      "lift": [
+        {
+          "selector": "#card",
+          "z": 44,
+          "shadow": 0.4
+        },
+        {
+          "selector": "#seg",
+          "z": 90,
+          "shadow": 0.4
+        },
+        {
+          "selector": "#cta",
+          "z": 30
+        }
+      ],
+      "camera": [
+        {
+          "t": 0,
+          "preset": "float",
+          "target": {
+            "selector": "main",
+            "anchor": [
+              0.5,
+              0.44
+            ]
+          },
+          "zoom": 1.02,
+          "explode": 0
+        },
+        {
+          "t": 0.6,
+          "explode": 0
+        },
+        {
+          "t": 2.4,
+          "explode": 1,
+          "yaw": 16,
+          "ease": "spring"
+        },
+        {
+          "t": 5,
+          "yaw": 20,
+          "ease": "linear"
+        }
+      ]
+    }
+  ]
+}

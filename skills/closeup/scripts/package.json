@@ -1,0 +1,14 @@
+{
+  "name": "closeup-renderer",
+  "private": true,
+  "type": "module",
+  "description": "Closeup films real interfaces on a 3D stage in headless Chrome.",
+  "dependencies": {
+    "playwright-core": "^1.49.0"
+  },
+  "version": "1.0.1",
+  "license": "MIT",
+  "engines": {
+    "node": ">=20"
+  }
+}

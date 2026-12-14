@@ -1,0 +1,107 @@
+{
+  "output": {
+    "width": 1920,
+    "height": 1080,
+    "fps": 60,
+    "dpr": 2
+  },
+  "shots": [
+    {
+      "duration": 3.2,
+      "source": {
+        "src": "demo-ui.html",
+        "width": 1440,
+        "height": 900
+      },
+      "look": "studio-light",
+      "camera": {
+        "preset": "oblique",
+        "target": "h1",
+        "zoom": 1.9
+      }
+    },
+    {
+      "duration": 3.4,
+      "source": {
+        "src": "demo-ui.html",
+        "width": 1440,
+        "height": 900
+      },
+      "look": "studio-light",
+      "camera": {
+        "preset": "oblique-right",
+        "target": "#seg",
+        "fill": 0.62
+      },
+      "actions": [
+        {
+          "t": 1.4,
+          "click": "[data-tab=ask]"
+        }
+      ]
+    },
+    {
+      "duration": 5.2,
+      "source": {
+        "src": "demo-ui.html",
+        "width": 1440,
+        "height": 900,
+        "eval": "select('ask')"
+      },
+      "look": "studio-light",
+      "camera": {
+        "preset": "oblique",
+        "yaw": -16,
+        "target": {
+          "selector": ".ask",
+          "anchor": [
+            0.42,
+            1.9
+          ]
+        },
+        "zoom": 2.5,
+        "drift": {
+          "yaw": 3,
+          "zoom": 1.06
+        }
+      },
+      "actions": [
+        {
+          "t": 0.3,
+          "type": "#q",
+          "text": "What price did we land on for Teams?",
+          "cps": 24
+        },
+        {
+          "t": 2.6,
+          "click": "#send"
+        }
+      ]
+    },
+    {
+      "duration": 3,
+      "source": {
+        "src": "demo-ui.html",
+        "width": 1440,
+        "height": 900,
+        "fullPage": true
+      },
+      "look": "studio-light",
+      "plane": {
+        "shadow": 0.3,
+        "extend": true
+      },
+      "camera": {
+        "preset": "desk",
+        "target": {
+          "selector": "main",
+          "anchor": [
+            0.5,
+            0.42
+          ]
+        }
+      },
+      "focusOut": 0.6
+    }
+  ]
+}

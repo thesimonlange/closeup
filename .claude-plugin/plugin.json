@@ -1,0 +1,20 @@
+{
+  "name": "closeup",
+  "description": "Turn real interfaces into launch videos, hero stills and interactive web sections with a camera in 3D space.",
+  "version": "1.0.1",
+  "author": {
+    "name": "Simon Tofteby"
+  },
+  "homepage": "https://github.com/thesimonlange/closeup",
+  "repository": "https://github.com/thesimonlange/closeup",
+  "license": "MIT",
+  "keywords": [
+    "design",
+    "ui",
+    "perspective",
+    "launch-video",
+    "motion",
+    "design-engineering"
+  ],
+  "icon": "./.claude-plugin/icon.png"
+}

@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tally demo UI for Closeup</title>
+<style>
+  :root { --ink: #16171a; --muted: #6d7078; --line: #e6e6e3; --paper: #fbfbf9; --accent: #f4511e; --accent-ink: #b93a0b; --accent-fill: #cf3f0c; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body { background: var(--paper); color: var(--ink); font: 16px/1.5 -apple-system, "SF Pro Text", "Inter", "Segoe UI", sans-serif; -webkit-font-smoothing: antialiased; }
+  nav { display: flex; align-items: center; gap: 28px; padding: 22px 56px; font-size: 14px; color: var(--muted); }
+  nav b { color: var(--ink); font-size: 17px; letter-spacing: -.02em; margin-right: 12px; }
+  nav .spacer { flex: 1; }
+  nav .pill { color: var(--ink); border: 1px solid var(--line); border-radius: 999px; padding: 7px 14px; background: #fff; }
+  main { display: grid; grid-template-columns: 1.05fr 1fr; gap: 56px; padding: 56px 56px 80px; align-items: start; }
+  h1 { font-size: 76px; line-height: .98; letter-spacing: -.045em; margin: 0 0 22px; font-weight: 650; }
+  h1 em { font-family: "New York", "Iowan Old Style", Georgia, serif; font-style: normal; font-weight: 400; letter-spacing: -.03em; }
+  .lede { font-size: 19px; line-height: 1.5; color: var(--muted); max-width: 30em; margin: 0 0 30px; }
+  .row { display: flex; gap: 12px; align-items: center; }
+  .cta { font: inherit; font-weight: 600; font-size: 16px; color: #fff; background: var(--accent-fill); border: 0; border-radius: 12px; padding: 14px 22px; box-shadow: 0 1px 0 rgba(255,255,255,.35) inset, 0 8px 20px -8px rgba(244,81,30,.7); transition: transform .18s ease, filter .18s ease; }
+  .cta[data-pv-hover], .cta:hover { filter: brightness(1.06); transform: translateY(-1px); }
+  .ghost { font: inherit; font-size: 16px; color: var(--ink); background: transparent; border: 0; padding: 14px 10px; }
+  .seg { display: inline-flex; background: #ececea; border-radius: 999px; padding: 5px; position: relative; margin-bottom: 18px; }
+  .seg button { font: inherit; font-size: 15px; border: 0; background: transparent; color: #5f626a; padding: 9px 20px; border-radius: 999px; position: relative; z-index: 1; transition: color .25s ease; }
+  .seg button[aria-selected="true"] { color: var(--ink); }
+  .seg .thumb { position: absolute; top: 5px; bottom: 5px; left: 0; width: 0; background: #fff; border-radius: 999px; box-shadow: 0 1px 2px rgba(0,0,0,.12), 0 4px 10px -4px rgba(0,0,0,.18); transition: left .38s cubic-bezier(.3,1.3,.5,1), width .38s cubic-bezier(.3,1.3,.5,1); }
+  .card { background: #fff; border: 1px solid var(--line); border-radius: 20px; padding: 26px 28px 28px; box-shadow: 0 30px 60px -40px rgba(20,20,30,.35); min-height: 372px; }
+  .card h2 { margin: 0 0 4px; font-size: 18px; letter-spacing: -.01em; }
+  .card .meta { color: var(--muted); font-size: 13px; margin-bottom: 18px; }
+  .pane { display: none; }
+  .pane.on { display: block; animation: rise .45s cubic-bezier(.2,.8,.2,1) both; }
+  @keyframes rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+  .line { display: flex; gap: 12px; padding: 11px 0; border-top: 1px solid var(--line); font-size: 15px; }
+  .line time { font: 500 12px/1.9 ui-monospace, Menlo, monospace; color: var(--accent-ink); min-width: 44px; }
+  .ask { display: flex; gap: 10px; border: 1px solid var(--line); border-radius: 14px; padding: 8px 8px 8px 16px; align-items: center; }
+  .ask input { flex: 1; border: 0; outline: 0; font: inherit; font-size: 15px; background: transparent; color: var(--ink); }
+  .ask button { border: 0; border-radius: 10px; background: var(--ink); color: #fff; font: inherit; font-size: 14px; padding: 9px 14px; }
+  .answer { margin-top: 16px; font-size: 15px; color: var(--ink); min-height: 4.5em; }
+  .answer b { background: #fff1ea; border-radius: 4px; padding: 0 3px; }
+  .logos { display: flex; gap: 44px; align-items: center; padding: 34px 56px; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); color: var(--muted); font-size: 14px; }
+  .logos b { font-size: 19px; letter-spacing: -.02em; color: #6d7078; }
+  .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 24px; padding: 72px 56px; }
+  .grid article { background: #fff; border: 1px solid var(--line); border-radius: 20px; padding: 26px 28px 30px; }
+  .grid h2 { font-size: 22px; letter-spacing: -.02em; margin: 0 0 8px; }
+  .grid p { margin: 0; color: var(--muted); }
+  .quote { padding: 40px 56px 96px; max-width: 900px; }
+  .quote p { font: 400 44px/1.12 "New York", "Iowan Old Style", Georgia, serif; letter-spacing: -.02em; margin: 0 0 18px; }
+  .quote span { color: var(--muted); font-size: 15px; }
+  footer { display: flex; gap: 28px; align-items: center; padding: 28px 56px 40px; border-top: 1px solid var(--line); color: var(--muted); font-size: 14px; }
+  footer b { color: var(--ink); font-size: 17px; margin-right: 12px; } footer .spacer { flex: 1; }
+  .chips[hidden] { display: none; }
+  .chips { display: flex; gap: 8px; margin-top: 14px; flex-wrap: wrap; }
+  .chip { font-size: 13px; color: var(--muted); border: 1px solid var(--line); border-radius: 999px; padding: 5px 11px; }
+  .chip i { font-style: normal; color: var(--accent-ink); font: 500 12px ui-monospace, Menlo, monospace; margin-left: 6px; }
+</style>
+</head>
+<body>
+<nav>
+  <b>Tally</b><span>Features</span><span>Handoff</span><span>Review</span><span>Pricing</span>
+  <span class="spacer"></span><span>Sign in</span><span class="pill">Download</span>
+</nav>
+<main>
+  <section>
+    <h1>Every call, <em>written</em> down.</h1>
+    <p class="lede">Tally records your calls on your Mac, writes the transcript on device, and turns an hour of talk into five lines you will read.</p>
+    <div class="row">
+      <button class="cta" id="cta">Start free trial</button>
+      <button class="ghost">See how it works →</button>
+    </div>
+  </section>
+  <section>
+    <div class="seg" role="tablist" id="seg">
+      <span class="thumb"></span>
+      <button role="tab" data-tab="transcript">Transcript</button>
+      <button role="tab" data-tab="summary" aria-selected="true">Summary</button>
+      <button role="tab" data-tab="ask">Ask</button>
+      <button role="tab" data-tab="search">Search</button>
+    </div>
+    <div class="card" id="card">
+      <div class="pane" data-pane="transcript">
+        <h2>Transcript</h2><div class="meta">Tuesday · 42 min · 4 people</div>
+        <div class="line"><time>04:12</time><span>Dana: renewals are where the margin goes.</span></div>
+        <div class="line"><time>14:02</time><span>Leo: fourteen per seat still clears it.</span></div>
+        <div class="line"><time>14:19</time><span>Dana: then we move Teams and keep Solo.</span></div>
+        <div class="line"><time>22:40</time><span>Mia: I will send Acme the revised quote.</span></div>
+      </div>
+      <div class="pane on" data-pane="summary">
+        <h2>Pricing review</h2><div class="meta">Tuesday · 42 min · 4 people</div>
+        <div class="line"><time>04:12</time><span>Renewal feedback: price is the main objection.</span></div>
+        <div class="line"><time>14:02</time><span>Margin holds at $14 per seat, billed yearly.</span></div>
+        <div class="line"><time>14:19</time><span>Decision: Teams moves to $14, Solo stays.</span></div>
+        <div class="line"><time>22:40</time><span>Mia sends Acme the revised quote by Friday.</span></div>
+      </div>
+      <div class="pane" data-pane="ask">
+        <h2>Ask Tally</h2><div class="meta">Answers from 248 meetings on this Mac</div>
+        <div class="ask"><input id="q" placeholder="Ask about any meeting…" autocomplete="off"><button id="send">Ask</button></div>
+        <div class="answer" id="answer"></div>
+        <div class="chips" id="chips" hidden><span class="chip">Said at <i>14:02</i></span><span class="chip"><i>14:19</i></span><span class="chip"><i>22:40</i></span></div>
+      </div>
+      <div class="pane" data-pane="search">
+        <h2>Search</h2><div class="meta">248 meetings indexed</div>
+        <div class="line"><time>Mar 3</time><span>Pricing review</span></div>
+        <div class="line"><time>Feb 27</time><span>Acme renewal prep</span></div>
+        <div class="line"><time>Feb 21</time><span>Roadmap: Q2 bets</span></div>
+      </div>
+    </div>
+  </section>
+</main>
+<section class="logos"><span>Trusted by teams at</span><b>Northwind</b><b>Halcyon</b><b>Brightside</b><b>Fathom</b><b>Kestrel</b></section>
+<section class="grid">
+  <article><h2>Nothing leaves your Mac</h2><p>Audio is transcribed locally. Only the five lines you keep are ever synced.</p></article>
+  <article><h2>Nobody joins the call</h2><p>Tally listens to system audio, so there is no extra guest in the meeting.</p></article>
+  <article><h2>Ask across every meeting</h2><p>Decisions, owners and dates, answered with the moment they were said.</p></article>
+</section>
+<section class="quote"><p>“We stopped taking notes in March. Nobody has missed them.”</p><span>Dana Whitlock · Head of Revenue, Northwind</span></section>
+<footer><b>Tally</b><span>Privacy</span><span>Security</span><span>Changelog</span><span class="spacer"></span><span>© Tally Labs</span></footer>
+<script>
+  const seg = document.getElementById('seg');
+  const thumb = seg.querySelector('.thumb');
+  function select(name) {
+    for (const b of seg.querySelectorAll('button')) {
+      const on = b.dataset.tab === name;
+      b.setAttribute('aria-selected', on);
+      if (on) { thumb.style.left = b.offsetLeft + 'px'; thumb.style.width = b.offsetWidth + 'px'; }
+    }
+    for (const p of document.querySelectorAll('.pane')) p.classList.toggle('on', p.dataset.pane === name);
+  }
+  seg.addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) select(b.dataset.tab); });
+  select('summary');
+  const reply = 'Teams moves to <b>$14 per seat</b>, billed yearly. Mia sends Acme the revised quote <b>by Friday</b>.';
+  document.getElementById('send').addEventListener('click', () => {
+    const out = document.getElementById('answer');
+    let i = 0;
+    const words = reply.split(' ');
+    const tick = () => { out.innerHTML = words.slice(0, ++i).join(' '); if (i < words.length) setTimeout(tick, 45); else document.getElementById('chips').hidden = false; };
+    tick();
+  });
+</script>
+</body>
+</html>

@@ -1,0 +1,58 @@
+{
+  "output": {
+    "width": 1920,
+    "height": 1080,
+    "fps": 60
+  },
+  "defaults": {
+    "source": {
+      "src": "demo-ui.html",
+      "width": 1440,
+      "height": 900,
+      "fullPage": true
+    },
+    "look": "studio-light",
+    "plane": {
+      "extend": true,
+      "shadow": 0.3
+    },
+    "camera": {
+      "preset": "oblique",
+      "move": "pan",
+      "speed": 0.06,
+      "zoom": 2.2
+    }
+  },
+  "shots": [
+    {
+      "duration": 4,
+      "camera": {
+        "target": "h1"
+      }
+    },
+    {
+      "duration": 4.4,
+      "camera": {
+        "target": {
+          "selector": "#card",
+          "anchor": [
+            0.5,
+            0.35
+          ]
+        }
+      },
+      "actions": [
+        {
+          "t": 1.0,
+          "click": "[data-tab=ask]"
+        }
+      ]
+    },
+    {
+      "duration": 4,
+      "camera": {
+        "target": ".grid article:nth-child(2)"
+      }
+    }
+  ]
+}

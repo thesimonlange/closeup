@@ -1,0 +1,223 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tally landing page for Closeup</title>
+<style>
+  :root { --ink: #16171a; --muted: #5f626a; --line: #e6e6e3; --paper: #fbfbf9; --wash: #f1f0ec; --accent-ink: #b93a0b; --accent-fill: #cf3f0c; --accent-wash: #fff1ea; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body { background: var(--paper); color: var(--ink); font: 16px/1.5 -apple-system, "SF Pro Text", "Inter", "Segoe UI", sans-serif; -webkit-font-smoothing: antialiased; }
+  h1, h2, h3, p { margin: 0; }
+  .wrap { padding: 0 56px; }
+  nav { display: flex; align-items: center; gap: 28px; padding: 22px 56px; font-size: 14px; color: var(--muted); }
+  nav b { color: var(--ink); font-size: 17px; letter-spacing: -.02em; margin-right: 12px; }
+  .spacer { flex: 1; }
+  nav .pill { color: var(--ink); border: 1px solid var(--line); border-radius: 999px; padding: 7px 14px; background: #fff; }
+  .serif { font-family: "New York", "Iowan Old Style", Georgia, serif; font-weight: 400; letter-spacing: -.02em; }
+
+  .hero { display: grid; grid-template-columns: 1.05fr 1fr; gap: 56px; padding: 56px 56px 84px; align-items: start; }
+  h1 { font-size: 76px; line-height: .98; letter-spacing: -.045em; margin: 0 0 22px; font-weight: 650; }
+  h1 em { font-family: "New York", "Iowan Old Style", Georgia, serif; font-weight: 400; font-style: normal; letter-spacing: -.03em; }
+  .lede { font-size: 19px; line-height: 1.5; color: var(--muted); max-width: 30em; margin-bottom: 30px; }
+  .row { display: flex; gap: 12px; align-items: center; }
+  .cta { font: inherit; font-weight: 600; font-size: 16px; color: #fff; background: var(--accent-fill); border: 0; border-radius: 12px; padding: 14px 22px; }
+  .ghost { font: inherit; font-size: 16px; color: var(--ink); background: transparent; border: 0; padding: 14px 10px; }
+  .card { background: #fff; border: 1px solid var(--line); border-radius: 20px; padding: 26px 28px 28px; }
+  .card h2, .card h3 { font-size: 18px; line-height: 1.5; letter-spacing: -.01em; font-weight: 700; }
+  .meta { color: var(--muted); font-size: 13px; margin: 4px 0 18px; }
+  .line { display: flex; gap: 12px; padding: 11px 0; border-top: 1px solid var(--line); font-size: 15px; }
+  .line time { font: 500 12px/1.9 ui-monospace, Menlo, monospace; color: var(--accent-ink); min-width: 48px; }
+
+  .logos { display: flex; gap: 44px; align-items: center; padding: 34px 56px; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); color: var(--muted); font-size: 14px; }
+  .logos b { font-size: 19px; letter-spacing: -.02em; }
+
+  .section { padding: 104px 56px 0; }
+  .section > h2 { font-size: 48px; line-height: 1.04; letter-spacing: -.035em; font-weight: 650; max-width: 16em; margin: 0 0 14px; }
+  .section > .sub { font-size: 19px; line-height: 1.5; color: var(--muted); max-width: 34em; }
+  .steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 24px; margin-top: 48px; }
+  .step { background: #fff; border: 1px solid var(--line); border-radius: 20px; padding: 22px 24px 26px; }
+  .step .shot { height: 196px; border-radius: 14px; background: var(--wash); padding: 18px; margin-bottom: 22px; display: flex; flex-direction: column; justify-content: flex-end; gap: 8px; }
+  .step h3 { font-size: 22px; letter-spacing: -.02em; margin-bottom: 6px; }
+  .step p { color: var(--muted); }
+  .rec { display: flex; align-items: center; gap: 10px; background: #fff; border-radius: 999px; padding: 9px 14px; font-size: 14px; font-weight: 600; align-self: flex-start; }
+  .rec i { width: 10px; height: 10px; border-radius: 50%; background: var(--accent-fill); }
+  .rec span { color: var(--muted); font: 500 12px/1.5 ui-monospace, Menlo, monospace; }
+  .wave { display: flex; align-items: flex-end; gap: 5px; height: 64px; }
+  .wave i { flex: 1; border-radius: 3px; background: #d9d7d0; }
+  .bubble { background: #fff; border-radius: 12px; padding: 9px 12px; font-size: 14px; max-width: 86%; }
+  .bubble b { display: block; font: 500 11px/1.5 ui-monospace, Menlo, monospace; color: var(--accent-ink); margin-bottom: 2px; }
+  .bubble.me { align-self: flex-end; }
+  .five { background: #fff; border-radius: 12px; padding: 10px 12px; font-size: 14px; }
+  .five div { display: flex; gap: 8px; padding: 3px 0; }
+  .five div::before { content: ""; width: 5px; height: 5px; border-radius: 50%; background: var(--accent-fill); margin-top: 8px; flex: none; }
+
+  .feature { display: grid; grid-template-columns: 1fr 1.1fr; gap: 72px; align-items: center; padding: 120px 56px 0; }
+  .feature.flip { grid-template-columns: 1.1fr 1fr; }
+  .feature h2 { font-size: 44px; line-height: 1.05; letter-spacing: -.035em; font-weight: 650; margin: 0 0 16px; }
+  .feature p.sub { font-size: 19px; line-height: 1.5; color: var(--muted); max-width: 26em; }
+  .feature ul { list-style: none; padding: 0; margin: 26px 0 0; display: grid; gap: 12px; font-size: 16px; }
+  .feature li { display: flex; gap: 12px; }
+  .feature li::before { content: ""; width: 18px; height: 18px; border-radius: 50%; background: var(--accent-wash); border: 5px solid var(--accent-wash); box-shadow: inset 0 0 0 4px var(--accent-fill); margin-top: 3px; flex: none; }
+  .big { padding: 30px 32px 32px; border-radius: 24px; }
+  .ask { display: flex; gap: 10px; border: 1px solid var(--line); border-radius: 14px; padding: 8px 8px 8px 16px; align-items: center; font-size: 15px; }
+  .ask span { flex: 1; }
+  .ask b { border-radius: 10px; background: var(--ink); color: #fff; font-size: 14px; font-weight: 500; padding: 9px 14px; }
+  .answer { margin-top: 18px; font-size: 17px; line-height: 1.5; }
+  .answer b { background: var(--accent-wash); border-radius: 4px; padding: 0 3px; }
+  .chips { display: flex; gap: 8px; margin-top: 16px; flex-wrap: wrap; }
+  .chip { font-size: 13px; color: var(--muted); border: 1px solid var(--line); border-radius: 999px; padding: 5px 11px; }
+  .chip i { font-style: normal; color: var(--accent-ink); font: 500 12px/1.5 ui-monospace, Menlo, monospace; margin-left: 6px; }
+  .find { border: 1px solid var(--line); border-radius: 14px; padding: 13px 16px; font-size: 15px; margin-bottom: 8px; }
+  .find mark { background: var(--accent-wash); color: inherit; border-radius: 4px; padding: 0 2px; }
+  .hit { display: grid; grid-template-columns: 64px 1fr auto; gap: 14px; padding: 14px 0; border-top: 1px solid var(--line); font-size: 15px; align-items: baseline; }
+  .hit time { font: 500 12px/1.5 ui-monospace, Menlo, monospace; color: var(--accent-ink); }
+  .hit span { color: var(--muted); font-size: 13px; }
+
+  .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 24px; padding: 128px 56px 0; }
+  .stats div { border-top: 1px solid var(--ink); padding-top: 20px; }
+  .stats b { display: block; font-size: 84px; line-height: 1; letter-spacing: -.05em; font-weight: 650; font-variant-numeric: tabular-nums; }
+  .stats span { display: block; color: var(--muted); font-size: 17px; margin-top: 12px; max-width: 16em; }
+
+  .quote { padding: 136px 56px 0; max-width: 1040px; }
+  .quote p { font-size: 56px; line-height: 1.08; margin-bottom: 22px; }
+  .quote span { color: var(--muted); font-size: 16px; }
+
+  .plans { display: grid; grid-template-columns: repeat(3, 1fr); gap: 24px; margin-top: 48px; }
+  .plan { background: #fff; border: 1px solid var(--line); border-radius: 20px; padding: 28px 28px 30px; }
+  .plan.pick { border-color: var(--ink); }
+  .plan h3 { font-size: 20px; letter-spacing: -.01em; display: flex; justify-content: space-between; align-items: center; }
+  .plan h3 i { font: 500 11px/1 ui-monospace, Menlo, monospace; font-style: normal; color: var(--accent-ink); background: var(--accent-wash); border-radius: 999px; padding: 6px 9px; letter-spacing: .04em; text-transform: uppercase; }
+  .price { font-size: 60px; line-height: 1; letter-spacing: -.045em; font-weight: 650; margin: 22px 0 6px; }
+  .price small { font-size: 16px; font-weight: 400; letter-spacing: 0; color: var(--muted); margin-left: 6px; }
+  .plan p { color: var(--muted); font-size: 15px; }
+  .plan ul { list-style: none; padding: 0; margin: 22px 0 26px; display: grid; gap: 9px; font-size: 15px; }
+  .plan li { padding-top: 9px; border-top: 1px solid var(--line); }
+  .plan button { width: 100%; font: inherit; font-weight: 600; font-size: 15px; border-radius: 12px; padding: 13px; border: 1px solid var(--line); background: #fff; color: var(--ink); }
+  .plan.pick button { background: var(--ink); border-color: var(--ink); color: #fff; }
+
+  .faq { display: grid; grid-template-columns: 1fr 1.6fr; gap: 72px; padding: 128px 56px 0; }
+  .faq h2 { font-size: 44px; line-height: 1.05; letter-spacing: -.035em; font-weight: 650; }
+  .faq dl { margin: 0; }
+  .faq dt { font-size: 19px; font-weight: 600; letter-spacing: -.01em; padding-top: 22px; border-top: 1px solid var(--line); }
+  .faq dd { margin: 8px 0 22px; color: var(--muted); max-width: 36em; }
+
+  .close { margin: 128px 56px 0; padding: 84px 72px; border-radius: 28px; background: var(--ink); color: #fff; display: flex; align-items: center; gap: 48px; }
+  .close h2 { font-size: 60px; line-height: 1; letter-spacing: -.04em; font-weight: 650; }
+  .close h2 em { font-family: "New York", "Iowan Old Style", Georgia, serif; font-weight: 400; font-style: normal; }
+  .close p { color: #c9cace; font-size: 18px; margin-top: 16px; }
+  .close .cta { font-size: 18px; padding: 18px 28px; white-space: nowrap; }
+  footer { display: flex; gap: 28px; align-items: center; padding: 44px 56px 48px; margin-top: 72px; border-top: 1px solid var(--line); color: var(--muted); font-size: 14px; }
+  footer b { color: var(--ink); font-size: 17px; margin-right: 12px; }
+</style>
+</head>
+<body>
+<nav>
+  <b>Tally</b><span>Features</span><span>Handoff</span><span>Review</span><span>Pricing</span>
+  <span class="spacer"></span><span>Sign in</span><span class="pill">Download</span>
+</nav>
+
+<header class="hero" id="hero">
+  <div>
+    <h1>Every call, <em>written</em> down.</h1>
+    <p class="lede">Tally records your calls on your Mac, writes the transcript on device, and turns an hour of talk into five lines you will read.</p>
+    <div class="row"><button class="cta" id="cta">Start free trial</button><button class="ghost">See how it works →</button></div>
+  </div>
+  <div class="card" id="card">
+    <h2>Pricing review</h2><div class="meta">Tuesday · 42 min · 4 people</div>
+    <div class="line"><time>04:12</time><span>Renewal feedback: price is the main objection.</span></div>
+    <div class="line"><time>14:02</time><span>Margin holds at $14 per seat, billed yearly.</span></div>
+    <div class="line"><time>14:19</time><span>Decision: Teams moves to $14, Solo stays.</span></div>
+    <div class="line"><time>22:40</time><span>Mia sends Acme the revised quote by Friday.</span></div>
+    <div class="line"><time>31:05</time><span>Next review moves to the first Tuesday in April.</span></div>
+  </div>
+</header>
+
+<section class="logos"><span>Trusted by teams at</span><b>Northwind</b><b>Halcyon</b><b>Brightside</b><b>Fathom</b><b>Kestrel</b><b>Lumen</b></section>
+
+<section class="section" id="how">
+  <h2>Press record. Read five lines.</h2>
+  <p class="sub">Tally listens to your Mac without joining the call, and the notes are there when you hang up.</p>
+  <div class="steps">
+    <article class="step">
+      <div class="shot"><div class="wave" aria-hidden="true"><i style="height:30%"></i><i style="height:62%"></i><i style="height:44%"></i><i style="height:88%"></i><i style="height:54%"></i><i style="height:72%"></i><i style="height:36%"></i><i style="height:94%"></i><i style="height:58%"></i><i style="height:40%"></i><i style="height:76%"></i><i style="height:48%"></i><i style="height:66%"></i><i style="height:28%"></i></div><div class="rec"><i></i>Recording<span>12:48</span></div></div>
+      <h3>It listens on your Mac</h3><p>System audio and your microphone, from any calling app. Nobody sees an extra guest.</p>
+    </article>
+    <article class="step">
+      <div class="shot"><div class="bubble"><b>Dana · 14:19</b>Then we move Teams and keep Solo.</div><div class="bubble me"><b>Leo · 14:26</b>Agreed. Fourteen clears it.</div></div>
+      <h3>It writes every word</h3><p>The transcript is made on device, with speakers and times, while the call is still going.</p>
+    </article>
+    <article class="step">
+      <div class="shot"><div class="five"><div>Teams moves to $14 per seat</div><div>Solo stays at $9</div><div>Mia sends Acme a new quote</div></div></div>
+      <h3>It keeps what matters</h3><p>Decisions, owners and dates in five lines. Each one links back to the moment it was said.</p>
+    </article>
+  </div>
+</section>
+
+<section class="feature" id="ask">
+  <div>
+    <h2>Ask across every meeting you have had.</h2>
+    <p class="sub">A question gets a straight answer, with the calls and minutes it came from.</p>
+    <ul><li>Answers quote the exact moment</li><li>Works across 248 meetings on this Mac</li><li>Nothing is sent to a server</li></ul>
+  </div>
+  <div class="card big">
+    <h3>Ask Tally</h3><div class="meta">Answers from 248 meetings on this Mac</div>
+    <div class="ask"><span>What did we decide on Teams pricing?</span><b>Ask</b></div>
+    <p class="answer">Teams moves to <b>$14 per seat</b>, billed yearly, and Solo stays where it is. Mia sends Acme the revised quote <b>by Friday</b>.</p>
+    <div class="chips"><span class="chip">Pricing review <i>14:02</i></span><span class="chip">Pricing review <i>14:19</i></span><span class="chip">Acme renewal prep <i>08:31</i></span></div>
+  </div>
+</section>
+
+<section class="feature flip" id="search">
+  <div class="card big">
+    <div class="find">renewal <mark>quote</mark></div>
+    <div class="hit"><time>Mar 3</time><div>Mia sends Acme the revised <b>quote</b> by Friday.</div><span>Pricing review</span></div>
+    <div class="hit"><time>Feb 27</time><div>The old <b>quote</b> assumed forty seats, not sixty.</div><span>Acme renewal prep</span></div>
+    <div class="hit"><time>Feb 21</time><div>Hold every <b>quote</b> until the new tiers ship.</div><span>Roadmap: Q2 bets</span></div>
+    <div class="hit"><time>Feb 12</time><div>Send Halcyon a <b>quote</b> for the yearly plan.</div><span>Weekly sales</span></div>
+  </div>
+  <div>
+    <h2>Find the sentence, not the recording.</h2>
+    <p class="sub">Search reads every transcript at once and takes you to the line, in the call where it was said.</p>
+    <ul><li>Results in under a second</li><li>Filter by person, week or customer</li><li>Jump straight to the audio</li></ul>
+  </div>
+</section>
+
+<section class="stats">
+  <div><b>248</b><span>meetings a year, for the average person on a sales team</span></div>
+  <div><b>5</b><span>lines to read instead of forty-two minutes to sit through</span></div>
+  <div><b>0</b><span>seconds of audio that ever leave your Mac</span></div>
+</section>
+
+<section class="quote"><p class="serif">“We stopped taking notes in March. Nobody has missed them.”</p><span>Dana Whitlock · Head of Revenue, Northwind</span></section>
+
+<section class="section" id="pricing">
+  <h2>One price per seat, with no minutes to count.</h2>
+  <p class="sub">Every plan records and transcribes without limits. Start with fourteen days free.</p>
+  <div class="plans">
+    <article class="plan"><h3>Solo</h3><div class="price">$9<small>per month</small></div><p>For one person and one Mac.</p><ul><li>Unlimited recording</li><li>Five-line summaries</li><li>Search and Ask</li></ul><button>Start free trial</button></article>
+    <article class="plan pick"><h3>Teams <i>Most chosen</i></h3><div class="price">$14<small>per seat</small></div><p>For teams that hand calls over.</p><ul><li>Everything in Solo</li><li>Shared summaries</li><li>Handoff to your CRM</li></ul><button>Start free trial</button></article>
+    <article class="plan"><h3>Company</h3><div class="price">$22<small>per seat</small></div><p>For rollout across a company.</p><ul><li>Everything in Teams</li><li>Single sign-on</li><li>Retention rules</li></ul><button>Talk to us</button></article>
+  </div>
+</section>
+
+<section class="faq">
+  <div><h2>Before you press record.</h2></div>
+  <dl>
+    <dt>Does anyone see that Tally is recording?</dt><dd>No guest joins the call. Tally shows a recording dot on your own screen, and you decide who to tell.</dd>
+    <dt>Where does the audio go?</dt><dd>Nowhere. It is transcribed on your Mac and deleted once the transcript is written, unless you choose to keep it.</dd>
+    <dt>Which calling apps does it work with?</dt><dd>Any app that plays sound on your Mac, including calls in a browser tab.</dd>
+    <dt>Can I correct a summary?</dt><dd>Yes. Edit any line, and the link back to the moment it was said stays in place.</dd>
+  </dl>
+</section>
+
+<section class="close">
+  <div><h2>Stop taking <em>notes</em>.</h2><p>Fourteen days free, without a card, and with nothing to install on the other end.</p></div>
+  <span class="spacer"></span>
+  <button class="cta">Start free trial</button>
+</section>
+
+<footer><b>Tally</b><span>Privacy</span><span>Security</span><span>Changelog</span><span>Status</span><span class="spacer"></span><span>© Tally Labs</span></footer>
+</body>
+</html>

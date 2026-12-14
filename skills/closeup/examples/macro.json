@@ -1,0 +1,38 @@
+{
+  "output": {
+    "width": 1920,
+    "height": 1080,
+    "fps": 60
+  },
+  "shots": [
+    {
+      "duration": 3.6,
+      "focusIn": 0.8,
+      "source": {
+        "src": "demo-ui.html",
+        "width": 1440,
+        "height": 900
+      },
+      "look": "studio-light",
+      "plane": {
+        "radius": 18,
+        "shadow": 0.3
+      },
+      "camera": {
+        "preset": "macro",
+        "target": "#seg",
+        "fill": 0.72,
+        "offset": [
+          0,
+          -0.04
+        ]
+      },
+      "actions": [
+        {
+          "t": 1.9,
+          "click": "[data-tab=search]"
+        }
+      ]
+    }
+  ]
+}

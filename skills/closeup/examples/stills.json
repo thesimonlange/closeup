@@ -1,0 +1,69 @@
+{
+  "output": {
+    "width": 1920,
+    "height": 1080
+  },
+  "shots": [
+    {
+      "duration": 2,
+      "source": {
+        "src": "demo-ui.html",
+        "width": 1440,
+        "height": 900,
+        "fullPage": true
+      },
+      "look": "studio-light",
+      "plane": {
+        "shadow": 0.3,
+        "extend": true
+      },
+      "camera": {
+        "preset": "still",
+        "target": {
+          "text": "written"
+        },
+        "fill": 0.22
+      }
+    },
+    {
+      "duration": 2,
+      "source": {
+        "src": "demo-ui.html",
+        "width": 1440,
+        "height": 900,
+        "fullPage": true
+      },
+      "look": "studio-light",
+      "plane": {
+        "shadow": 0.3,
+        "extend": true
+      },
+      "camera": {
+        "preset": "still-right",
+        "target": "#card",
+        "fill": 0.5
+      }
+    },
+    {
+      "duration": 2,
+      "source": {
+        "src": "demo-ui.html",
+        "width": 1440,
+        "height": 900,
+        "fullPage": true,
+        "eval": "select('ask')"
+      },
+      "look": "studio-light",
+      "plane": {
+        "shadow": 0.3,
+        "extend": true
+      },
+      "camera": {
+        "preset": "macro",
+        "target": "#seg",
+        "fill": 0.7,
+        "drift": false
+      }
+    }
+  ]
+}

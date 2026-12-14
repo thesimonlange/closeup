@@ -1,0 +1,1104 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Perspective stage</title>
+<style>
+  html, body { margin: 0; height: 100%; }
+  #pv-root {
+    position: fixed; left: 0; top: 0; width: 100vw; height: 100vh; overflow: hidden; isolation: isolate; z-index: 2147483000;
+    background: #000; color-scheme: light; font-synthesis: none;
+  }
+  #pv-root, #pv-root * { box-sizing: border-box; }
+  #pv-bg, #pv-view { position: absolute; inset: 0; }
+  #pv-vignette, #pv-grain { position: fixed; left: 0; top: 0; width: 100vw; height: 100vh; }
+  #pv-vignette { z-index: 2147483002; } #pv-grain { z-index: 2147483003; }
+  #pv-view { perspective: 1000px; perspective-origin: 50% 50%; }
+  #pv-rig { position: absolute; left: 50%; top: 50%; width: 0; height: 0; transform-style: preserve-3d; }
+  #pv-plane { position: absolute; left: 0; top: 0; transform-origin: 0 0; transform-style: preserve-3d; }
+  #pv-shadow, #pv-edge, #pv-edge > i, #pv-surface, #pv-twins, #pv-layers {
+    position: absolute; inset: 0;
+  }
+  #pv-edge, #pv-twins, #pv-layers { transform-style: preserve-3d; pointer-events: none; }
+  #pv-edge > i { display: block; }
+  #pv-surface { overflow: hidden; }
+  #pv-surface.pv-open { overflow: visible; transform-style: preserve-3d; }
+  #pv-content { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+  #pv-surface.pv-open #pv-content { transform-style: preserve-3d; }
+  #pv-content > iframe { display: block; border: 0; background: transparent; }
+  #pv-content > img.pv-media, #pv-content > video.pv-media { display: block; width: 100%; height: auto; }
+  #pv-twins > i { position: absolute; display: block; will-change: transform, filter; }
+  #pv-layers > * { position: absolute; display: block; }
+  /* The blur layers cover only the visible window: masked backdrop blurs stop working above ~3000 device px. */
+  #pv-fx { position: fixed; inset: 0; pointer-events: none; z-index: 2147483001; }
+  #pv-fx > * { position: absolute; inset: 0; }
+  #pv-vignette, #pv-grain { pointer-events: none; }
+  #pv-grain { mix-blend-mode: overlay; }
+  #pv-hud {
+    position: fixed; left: 12px; bottom: 12px; z-index: 2147483647; font: 12px/1.3 ui-monospace, Menlo, monospace;
+    color: #fff; background: rgba(0,0,0,.6); padding: 6px 8px; border-radius: 6px; display: none;
+  }
+</style>
+</head>
+<body>
+<div id="pv-root">
+  <div id="pv-bg"></div>
+  <div id="pv-view">
+    <div id="pv-rig">
+      <div id="pv-plane">
+        <div id="pv-shadow"></div>
+        <div id="pv-edge"></div>
+        <div id="pv-surface"><div id="pv-content"></div></div>
+        <div id="pv-twins"></div>
+        <div id="pv-layers"></div>
+      </div>
+    </div>
+  </div>
+</div>
+<div id="pv-fx"></div>
+<div id="pv-vignette"></div>
+<div id="pv-grain"></div>
+<div id="pv-hud"></div>
+<script>
+(() => {
+  'use strict';
+  const $ = (id) => document.getElementById(id);
+  const el = {
+    root: $('pv-root'), bg: $('pv-bg'), view: $('pv-view'), rig: $('pv-rig'), plane: $('pv-plane'),
+    shadow: $('pv-shadow'), edge: $('pv-edge'), surface: $('pv-surface'), content: $('pv-content'),
+    twins: $('pv-twins'), layers: $('pv-layers'),
+    fx: $('pv-fx'), vignette: $('pv-vignette'), grain: $('pv-grain'), hud: $('pv-hud'),
+  };
+  const RAD = Math.PI / 180;
+  const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+  const lerp = (a, b, u) => a + (b - a) * u;
+
+  // ---------------------------------------------------------------------------------
+  // Looks: the "room" the UI sits in.
+  // ---------------------------------------------------------------------------------
+  const LOOKS = {
+    'studio-light': { bg: '#e9e9e8', glow: '#fcfcfb', glowAt: [50, 42], vignette: 0.2, vignetteColor: '40,40,46', haze: 0.5, hazeColor: '#f7f7f6', grain: 0.035, shadowColor: '24,26,38' },
+    'studio-dark': { bg: '#060607', glow: '#1c1d22', glowAt: [50, 40], vignette: 0.55, vignetteColor: '0,0,0', haze: 0.45, hazeColor: '#0b0b0d', nearShade: 0.3, grain: 0.05, shadowColor: '0,0,0' },
+    'studio-warm': { bg: '#ebe7e0', glow: '#fbf9f5', glowAt: [50, 42], vignette: 0.2, vignetteColor: '60,48,36', haze: 0.5, hazeColor: '#f6f3ee', grain: 0.035, shadowColor: '46,36,26' },
+    'void': { bg: '#000000', glow: '#000000', glowAt: [50, 50], vignette: 0, vignetteColor: '0,0,0', haze: 0, hazeColor: '#000', grain: 0, shadowColor: '0,0,0' },
+    'clean': { bg: '#ffffff', glow: '#ffffff', glowAt: [50, 50], vignette: 0, vignetteColor: '0,0,0', haze: 0, hazeColor: '#fff', grain: 0, shadowColor: '24,26,38' },
+  };
+
+  // ---------------------------------------------------------------------------------
+  // Camera presets. Angles in degrees. zoom 1 = the UI's width fills the frame width.
+  //   pitch: lay the UI back (top edge away from the lens)      0 = flat-on, 60 = oblique
+  //   yaw:   spin the UI on the "table"                         <0 = text baselines climb to the right
+  //   turn:  swing the UI like a door (left/right edge away)    <0 = right edge away
+  //   roll:  tilt the camera itself (screen-space rotation)
+  // ---------------------------------------------------------------------------------
+  const PRESETS = {
+    // Signature launch-video shot: UI lying on a studio floor, seen close and obliquely, shallow focus.
+    'oblique': { pitch: 58, yaw: -24, turn: 0, roll: 0, fov: 32, zoom: 2, dof: 1, drift: { yaw: 2.5, zoom: 1.03, pan: [0.012, 0] } },
+    'oblique-right': { pitch: 58, yaw: 22, turn: 0, roll: 0, fov: 32, zoom: 2, dof: 1, drift: { yaw: -2.5, zoom: 1.03, pan: [-0.012, 0] } },
+    // The whole screen as a sheet on a desk.
+    'desk': { pitch: 60, yaw: 18, turn: 0, roll: 0, fov: 28, zoom: 1.35, dof: 0.9, offset: [0, -0.06], drift: { yaw: -2, zoom: 1.03 } },
+    // Straight-on slab receding away from the viewer (phone / card / dark hero).
+    'slab': { pitch: 54, yaw: 0, turn: 0, roll: 0, fov: 30, zoom: 0.7, dof: 0.9, drift: { pitch: -3, zoom: 1.05 } },
+    // Classic landing-page hero tilt: mostly facing the viewer, gently leaning.
+    'hero-tilt': { pitch: 30, yaw: 0, turn: -12, roll: 5, fov: 26, zoom: 0.8, dof: 0.35, drift: { turn: 2, zoom: 1.02 } },
+    // Near-isometric, calm, for exploded layers and feature illustrations.
+    'float': { pitch: 52, yaw: 12, turn: 0, roll: 0, fov: 14, zoom: 1.15, dof: 0.8, dofShape: 'both', explode: 1, drift: { yaw: 2 } },
+    'isometric': { pitch: 55, yaw: -38, turn: 0, roll: 0, fov: 8, zoom: 0.55, dof: 0, explode: 1, drift: { yaw: 3 } },
+    // Macro close-up of one control: swung like a door, sharp in the middle, soft towards every edge.
+    'macro': { pitch: 14, yaw: 0, turn: -26, roll: -3, fov: 34, zoom: 3, dof: 1, dofShape: 'radial', drift: { turn: 3, zoom: 1.03 } },
+    // Photographer's camera for single images: long lens, UI level on its plane, the whole camera rolled,
+    // so the sharp band runs along the lines of text and a complete subject is sharp at once.
+    'still': { pitch: 46, yaw: 0, turn: 0, roll: -8, fov: 15, zoom: 1.7, dof: 1, dofBand: 'fit', offset: [-0.1, 0.06], drift: {} },
+    'still-right': { pitch: 46, yaw: 0, turn: 0, roll: 8, fov: 15, zoom: 1.7, dof: 1, dofBand: 'fit', offset: [0.1, 0.06], drift: {} },
+    'flat': { pitch: 0, yaw: 0, turn: 0, roll: 0, fov: 30, zoom: 0.9, dof: 0, drift: {} },
+    // The low, straight-on camera a fly-over starts and lands on ("move": "flyover").
+    'flyover': { pitch: 56, yaw: 0, turn: 0, roll: 0, fov: 30, zoom: 0.96, dof: 1, drift: {} },
+  };
+  const CAM_DEFAULT = { pitch: 0, yaw: 0, turn: 0, roll: 0, fov: 30, zoom: 1, dof: 1, blur: 0, explode: 1, offset: [0, 0], target: null };
+
+  const EASE = {
+    linear: (t) => t,
+    in: (t) => t * t * t,
+    out: (t) => 1 - Math.pow(1 - t, 3),
+    inOut: (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2),
+    soft: (t) => t * t * (3 - 2 * t),
+    expoOut: (t) => (t >= 1 ? 1 : 1 - Math.pow(2, -10 * t)),
+    cruise: (t) => { const r = 0.25, n = 1 - r; return t < r ? (t * t) / (2 * r) / n : t > 1 - r ? 1 - ((1 - t) * (1 - t)) / (2 * r) / n : (t - r / 2) / n; },
+    spring: (t) => (t >= 1 ? 1 : 1 - Math.exp(-7 * t) * (Math.cos(8 * t) + 0.875 * Math.sin(8 * t))),
+  };
+  const bezier = (x1, y1, x2, y2) => (x) => {
+    let t = x;
+    for (let i = 0; i < 8; i++) {
+      const cx = 3 * x1 * t * (1 - t) ** 2 + 3 * x2 * t * t * (1 - t) + t ** 3 - x;
+      const dx = 3 * x1 * (1 - t) ** 2 - 6 * x1 * t * (1 - t) + 6 * x2 * t * (1 - t) - 3 * x2 * t * t + 3 * t * t;
+      if (Math.abs(dx) < 1e-6) break;
+      t = clamp(t - cx / dx, 0, 1);
+    }
+    return 3 * y1 * t * (1 - t) ** 2 + 3 * y2 * t * t * (1 - t) + t ** 3;
+  };
+  const easeFn = (e, fallback) => (Array.isArray(e) ? bezier(...e) : EASE[e] || EASE[fallback]);
+
+  // ---------------------------------------------------------------------------------
+  // State
+  // ---------------------------------------------------------------------------------
+  let S = null; // current shot state
+  const cleanup = [];
+
+  // The frame is the picture being made. Normally it is the browser window; for large stills the
+  // renderer photographs it in tiles, moving a smaller window (VIEW.x, VIEW.y) across a bigger frame.
+  const VIEW = { W: 0, H: 0, x: 0, y: 0 };
+  const frame = () => ({ W: VIEW.W || window.innerWidth, H: VIEW.H || window.innerHeight });
+  function setView(v) {
+    Object.assign(VIEW, { W: 0, H: 0, x: 0, y: 0 }, v || {});
+    for (const n of [el.root, el.vignette, el.grain]) {
+      n.style.width = VIEW.W ? VIEW.W + 'px' : ''; n.style.height = VIEW.H ? VIEW.H + 'px' : '';
+      n.style.transform = VIEW.x || VIEW.y ? `translate(${-VIEW.x}px, ${-VIEW.y}px)` : '';
+    }
+    if (S) { S.fxKey = ''; draw(S.lastT || 0); }
+  }
+
+  // ---------------------------------------------------------------------------------
+  // Measuring things in UI pixels (the plane's own coordinate space)
+  // ---------------------------------------------------------------------------------
+  function contentDoc() {
+    if (!S) return null;
+    if (S.iframe) {
+      try { return S.iframe.contentDocument; } catch { return null; }
+    }
+    return document;
+  }
+  function contentWin() {
+    if (!S) return null;
+    if (S.iframe) {
+      try { void S.iframe.contentWindow.document; return S.iframe.contentWindow; } catch { return null; }
+    }
+    return window;
+  }
+  function flat(fn) {
+    // Measure with every 3D transform switched off, so rects are plain UI pixels.
+    const keep = [el.rig.style.transform, el.view.style.perspective, el.plane.style.transform];
+    el.rig.style.transform = 'none'; el.view.style.perspective = 'none'; el.plane.style.transform = 'none';
+    try { const p = el.plane.getBoundingClientRect(); return fn(p, (p.width / S.uiW) || 1); }
+    finally { [el.rig.style.transform, el.view.style.perspective, el.plane.style.transform] = keep; }
+  }
+  function findEl(selector) {
+    const doc = contentDoc();
+    let node = null, inFrame = false;
+    try { node = doc && doc.querySelector(selector); inFrame = !!(node && S.iframe); } catch {}
+    if (!node && S.iframe) { try { node = document.querySelector(selector); } catch {} }
+    return node ? { node, inFrame } : null;
+  }
+  function findText(root, text, nth) {
+    const doc = root.ownerDocument, low = text.toLowerCase();
+    const walker = doc.createTreeWalker(root, 4 /* text nodes */);
+    let node, k = 0;
+    while ((node = walker.nextNode())) {
+      const i = node.nodeValue.toLowerCase().indexOf(low);
+      if (i < 0 || !node.parentElement || node.parentElement.closest('script, style, noscript')) continue;
+      const r = doc.createRange(); r.setStart(node, i); r.setEnd(node, i + text.length);
+      if (!r.getBoundingClientRect().width) continue;
+      if (k++ === nth) return r;
+    }
+    return null;
+  }
+  // -> {x, y, w, h} box in UI px, or null
+  function boxOf(target) {
+    if (target == null) return null;
+    if (Array.isArray(target)) return { x: target[0], y: target[1], w: target[2] || 0, h: target[3] || 0 };
+    const spec = typeof target === 'string' ? { selector: target } : target;
+    if (spec.text != null) {
+      // { "text": "components" }: the words themselves, wherever they are in the page
+      const doc = contentDoc();
+      const range = doc && findText(S.iframe ? doc.body : el.content, String(spec.text), spec.nth || 0);
+      if (!range) return null;
+      if (S.iframe) { const r = range.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; }
+      return flat((p, q) => { const r = range.getBoundingClientRect(); return { x: (r.left - p.left) / q, y: (r.top - p.top) / q, w: r.width / q, h: r.height / q }; });
+    }
+    if (S.anchors && S.anchors[spec.selector]) return { ...S.anchors[spec.selector] };
+    const hit = findEl(spec.selector);
+    if (!hit) return null;
+    if (hit.inFrame) {
+      const r = hit.node.getBoundingClientRect();
+      return { x: r.left, y: r.top, w: r.width, h: r.height };
+    }
+    return flat((p, q) => {
+      const r = hit.node.getBoundingClientRect();
+      return { x: (r.left - p.left) / q, y: (r.top - p.top) / q, w: r.width / q, h: r.height / q };
+    });
+  }
+  // -> [x, y] point in UI px
+  function pointOf(target, fallback) {
+    const b = boxOf(target);
+    if (!b) {
+      if (target != null && !S.warned.has(JSON.stringify(target))) {
+        S.warned.add(JSON.stringify(target));
+        console.warn('[pv] target not found:', JSON.stringify(target));
+        S.problems.push('target not found: ' + JSON.stringify(target));
+      }
+      return fallback || [S.uiW / 2, S.uiH / 2];
+    }
+    const a = (!Array.isArray(target) && typeof target === 'object' && target.anchor) || [0.5, 0.5];
+    const o = (!Array.isArray(target) && typeof target === 'object' && target.offset) || [0, 0];
+    return [b.x + b.w * a[0] + o[0], b.y + b.h * a[1] + o[1]];
+  }
+
+  // ---------------------------------------------------------------------------------
+  // Loading the UI onto the plane
+  // ---------------------------------------------------------------------------------
+  const waitEvent = (target, name, ms = 30000) => new Promise((res, rej) => {
+    const k = (window.__pvTime ? window.__pvTime.real.setTimeout : setTimeout)(() => rej(new Error('timeout waiting for ' + name)), ms);
+    target.addEventListener(name, () => { (window.__pvTime ? window.__pvTime.real.clearTimeout : clearTimeout)(k); res(); }, { once: true });
+  });
+
+  async function loadSource(src) {
+    el.content.replaceChildren();
+    el.content.style.cssText = '';
+    el.content.className = '';
+    el.surface.classList.remove('pv-open');
+    const type = src.type || guessType(src.src);
+    S.type = type;
+
+    if (type === 'url') {
+      const f = document.createElement('iframe');
+      S.uiW = src.width || 1440; S.uiH = src.height || 900;
+      f.width = S.uiW; f.height = S.uiH;
+      f.setAttribute('scrolling', 'no');
+      el.content.append(f);
+      const loaded = waitEvent(f, 'load');
+      f.src = src.src;
+      await loaded;
+      S.iframe = f;
+      const doc = contentDoc();
+      if (doc) {
+        const st = doc.createElement('style');
+        st.textContent = '::-webkit-scrollbar{display:none}html{scrollbar-width:none}' + (src.css || '');
+        doc.head.append(st);
+        try { await doc.fonts.ready; } catch {}
+        S.pageBg = pageColor(doc.body, doc.documentElement);
+        if (src.fullPage) await growToPage(f, doc, src);
+        if (src.scrollY || src.scrollX) f.contentWindow.scrollTo(src.scrollX || 0, src.scrollY || 0);
+        if (src.eval) { try { f.contentWindow.eval(src.eval); } catch (e) { console.warn('[pv] source.eval failed', e); } }
+      } else if (src.css || src.eval || src.scrollY) {
+        S.problems.push('cross-origin content: css/eval/scroll/selectors are unavailable in a normal browser (render.mjs lifts this limit)');
+      }
+    } else if (type === 'image') {
+      const img = new Image();
+      img.className = 'pv-media';
+      img.decoding = 'sync';
+      img.src = src.src;
+      await img.decode();
+      const scale = src.scale || 1;
+      S.uiW = src.width || Math.round(img.naturalWidth / scale);
+      const fullH = Math.round(S.uiW * img.naturalHeight / img.naturalWidth);
+      S.uiH = src.height || fullH;
+      S.contentH = fullH;
+      el.content.style.width = S.uiW + 'px';
+      el.content.append(img);
+      try { // the colour at the foot of the screenshot: what the page "continues" in
+        const c = document.createElement('canvas'); c.width = c.height = 1;
+        const g = c.getContext('2d'); g.drawImage(img, 4, img.naturalHeight - 5, 1, 1, 0, 0, 1, 1);
+        const d = g.getImageData(0, 0, 1, 1).data; if (d[3] > 200) S.pageBg = `rgb(${d[0]}, ${d[1]}, ${d[2]})`;
+      } catch {}
+    } else if (type === 'video') {
+      S.videoStart = src.start || 0; S.videoRate = src.rate == null ? 1 : src.rate; S.videoLoop = !!src.loop;
+      if (src.frames) {
+        // Pre-extracted frames (render.mjs): exact, and independent of browser codecs.
+        const img = new Image();
+        img.className = 'pv-media'; img.decoding = 'sync';
+        S.frames = { ...src.frames, img, last: -1 };
+        img.src = frameUrl(0);
+        await img.decode();
+        el.content.append(img);
+        S.mediaW = img.naturalWidth; S.mediaH = img.naturalHeight;
+      } else {
+        const v = document.createElement('video');
+        v.className = 'pv-media'; v.muted = true; v.playsInline = true; v.preload = 'auto'; v.dataset.pvManual = '';
+        v.src = src.src;
+        await waitEvent(v, 'loadeddata');
+        el.content.append(v);
+        S.video = v; S.mediaW = v.videoWidth; S.mediaH = v.videoHeight;
+      }
+      const scale = src.scale || 1;
+      S.uiW = src.width || Math.round(S.mediaW / scale);
+      S.uiH = src.height || Math.round(S.uiW * S.mediaH / S.mediaW);
+      S.contentH = Math.round(S.uiW * S.mediaH / S.mediaW);
+      el.content.style.width = S.uiW + 'px';
+    } else if (type === 'html') {
+      // Inline: the markup lives in this document, so elements can be lifted off the plane in real 3D.
+      let html = src.html;
+      let baseHref = null;
+      if (html == null) {
+        const r = await fetch(src.src);
+        if (!r.ok) throw new Error('could not load ' + src.src);
+        html = await r.text();
+        baseHref = new URL(src.src, location.href).href;
+      }
+      const doc = new DOMParser().parseFromString(html, 'text/html');
+      if (baseHref) {
+        const b = document.createElement('base'); b.href = baseHref; document.head.append(b); cleanup.push(() => b.remove());
+      }
+      for (const node of doc.querySelectorAll('style, link[rel="stylesheet"]')) {
+        const c = document.importNode(node, true);
+        // "body" rules should style the plane, not the stage.
+        if (c.tagName === 'STYLE') c.textContent = c.textContent.replace(/(^|[\s,}>+~])body(?=[\s,{.:#\[>+~])/g, '$1#pv-content');
+        document.head.append(c); cleanup.push(() => c.remove());
+        if (c.tagName === 'LINK') await waitEvent(c, 'load', 8000).catch(() => {});
+      }
+      S.uiW = src.width || 1200; S.uiH = src.height || 800;
+      el.content.style.width = S.uiW + 'px'; el.content.style.minHeight = S.uiH + 'px';
+      el.content.className = doc.body.className;
+      if (doc.body.getAttribute('style')) el.content.style.cssText += ';' + doc.body.getAttribute('style');
+      const scripts = [];
+      for (const node of [...doc.body.childNodes]) el.content.append(document.importNode(node, true));
+      for (const old of el.content.querySelectorAll('script')) {
+        const s = document.createElement('script');
+        for (const a of old.attributes) s.setAttribute(a.name, a.value);
+        s.textContent = old.textContent;
+        scripts.push([old, s]);
+      }
+      for (const [old, s] of scripts) {
+        const ext = s.src ? waitEvent(s, 'load', 8000).catch(() => {}) : null;
+        old.replaceWith(s);
+        if (ext) await ext;
+      }
+      if (src.css) { const st = document.createElement('style'); st.textContent = src.css; document.head.append(st); cleanup.push(() => st.remove()); }
+      el.surface.classList.add('pv-open');
+      try { await document.fonts.ready; } catch {}
+      // pictures in the markup must be decoded before the first frame is taken
+      await Promise.race([Promise.all([...el.content.querySelectorAll('img')].map((im) => im.decode().catch(() => {}))), realWait(6000)]);
+      S.pageBg = pageColor(el.content);
+      if (src.fullPage) S.uiH = Math.max(S.uiH, el.content.scrollHeight);
+      if (src.eval) { try { (0, eval)(src.eval); } catch (e) { console.warn('[pv] source.eval failed', e); } }
+    } else {
+      throw new Error('unknown source.type: ' + type);
+    }
+    S.scroll = [src.scrollX || 0, src.scrollY || 0];
+    if (type === 'image' || type === 'video') applyMediaScroll();
+  }
+  const realWait = (ms) => new Promise((r) => (window.__pvTime ? window.__pvTime.real.setTimeout : setTimeout)(r, ms));
+  function pageColor(...nodes) {
+    for (const n of nodes) {
+      if (!n) continue;
+      const c = getComputedStyle(n).backgroundColor;
+      if (c && !/rgba\(0, 0, 0, 0\)|transparent/.test(c)) return c;
+    }
+    return null;
+  }
+  // Show the whole page, not just the first viewport, so a wide shot never shows where a screenshot
+  // would have ended. Sections sized in vh would stretch with the taller frame, so anything whose
+  // height changes when the frame grows is pinned to the height it had at the real viewport.
+  async function growToPage(f, doc, src) {
+    const vh = S.viewH = S.uiH;
+    // a page zoomed with CSS (html { zoom: .9 }) reports its length before the zoom: scale it to what is on screen
+    const zoomOf = (e) => { const z = e ? parseFloat(doc.defaultView.getComputedStyle(e).zoom) : 1; return z > 0 ? z : 1; };
+    const measure = () => Math.ceil(Math.max(doc.documentElement.scrollHeight * zoomOf(doc.documentElement), doc.body ? doc.body.scrollHeight * zoomOf(doc.documentElement) * zoomOf(doc.body) : 0));
+    const cap = src.maxHeight || Math.round(vh * 3);
+    const natural = measure(); // the page's real length, as a visitor's window lays it out
+    if (natural <= vh + 1) return;
+    // Making the frame taller makes everything sized in viewport heights taller too (a 100vh hero, a
+    // 200vh scroll section, a body with min-height: 100vh), and the page would grow with every
+    // step. So: note the heights first, grow, and put back whatever grew in step with the window.
+    const cands = [doc.body, ...doc.querySelectorAll('body *')].filter((e) => e && e.offsetHeight >= vh * 0.25).slice(0, 2000).map((e) => [e, e.offsetHeight]);
+    const target = Math.min(cap, natural);
+    f.height = target;
+    const grew = target / vh;
+    for (const [e, old] of cands) {
+      const now = e.offsetHeight;
+      if (Math.abs(now - old) <= 1) continue;
+      const ratio = now / old;
+      if (e === doc.body || Math.abs(ratio - grew) < grew * 0.2 || old <= vh * 1.05) for (const k of ['height', 'min-height', 'max-height']) e.style.setProperty(k, old + 'px', 'important');
+    }
+    f.height = Math.min(cap, measure());
+    S.uiH = +f.height;
+    // content below the fold may load lazily once it is "on screen"
+    await Promise.race([Promise.all([...doc.images].map((i) => (i.complete ? null : i.decode().catch(() => {})))), realWait(2500)]);
+    f.height = Math.min(cap, Math.max(+f.height, Math.min(measure(), natural + vh)));
+    S.uiH = +f.height;
+  }
+  function guessType(src = '') {
+    const s = String(src).split(/[?#]/)[0].toLowerCase();
+    if (/\.(png|jpe?g|webp|avif|gif|svg)$/.test(s)) return 'image';
+    if (/\.(mp4|mov|webm|m4v)$/.test(s)) return 'video';
+    return 'url';
+  }
+  const frameUrl = (i) => S.frames.base + String(i + 1).padStart(6, '0') + '.' + (S.frames.ext || 'jpg');
+  function applyMediaScroll() {
+    el.content.style.transform = `translate(${-S.scroll[0]}px, ${-S.scroll[1]}px)`;
+  }
+
+  // ---------------------------------------------------------------------------------
+  // Plane dressing: sheet, thickness, shadow, lifted layers
+  // ---------------------------------------------------------------------------------
+  function dressPlane(shot) {
+    const p = S.planeOpt = { radius: 0, thickness: 0, shadow: 0.3, shadowBlur: 60, shadowOffset: [0, 30], background: null, edge: null, extend: 0, extendColor: null, object: false, ...(shot.plane || {}) };
+    const look = S.look;
+    el.plane.style.width = S.uiW + 'px'; el.plane.style.height = S.uiH + 'px';
+    // extend: the page's paper continues past the UI's own bounds, so its edges never show
+    const ex = p.extend === true ? [4000, 4000, 4000, 4000] : Array.isArray(p.extend) ? p.extend : [p.extend, p.extend, p.extend, p.extend].map((v) => +v || 0);
+    S.extend = ex;
+    if (S.paper) S.paper.remove();
+    S.paper = null;
+    if (ex.some((v) => v > 0)) {
+      S.paper = document.createElement('div');
+      S.paper.style.cssText = `position:absolute;inset:0;border-radius:${p.radius}px;background:${p.extendColor || p.background || S.pageBg || '#fff'}`;
+      el.plane.insertBefore(S.paper, el.surface);
+    }
+    el.surface.style.borderRadius = (S.paper ? 0 : p.radius) + 'px';
+    // A live page expects the browser's white canvas behind it, exactly as in a normal tab.
+    el.surface.style.background = p.background || (S.type === 'url' ? '#fff' : 'transparent');
+    // contact + ambient shadow, lying on the floor under the plane
+    el.shadow.style.cssText = p.shadow > 0
+      ? `border-radius:${p.radius}px;background:rgba(${look.shadowColor},${p.shadow});filter:blur(${p.shadowBlur}px);` +
+        `transform:translate3d(${p.shadowOffset[0]}px,${p.shadowOffset[1]}px,${-(p.thickness + 1)}px)`
+      : 'display:none';
+    S.endless = ex.every((v) => v > 0); // no edge of the sheet can show, so it needs no shadow or thickness
+    if (S.endless) el.shadow.style.display = 'none';
+    applyExtents(ex);
+    // thickness: a stack of slices under the surface reads as a solid edge (the sheet as an object)
+    el.edge.replaceChildren();
+    if (p.thickness > 0 && !S.endless) {
+      const n = Math.min(28, Math.ceil(p.thickness / 1.25));
+      const base = p.edge || (look.dark ? '#2a2b30' : '#d9d9dc');
+      for (let i = 1; i <= n; i++) {
+        const sl = document.createElement('i');
+        const k = i / n;
+        sl.style.cssText = `border-radius:${p.radius}px;background:${base};filter:brightness(${(1 - 0.28 * k).toFixed(3)});transform:translateZ(${(-p.thickness * k).toFixed(2)}px)`;
+        el.edge.append(sl);
+      }
+    }
+  }
+
+  function applyExtents(ex) {
+    S.extendNow = ex;
+    if (S.paper) S.paper.style.inset = ex.map((v) => -v + 'px').join(' ');
+    el.edge.style.inset = el.shadow.style.inset = ex.map((v) => -v + 'px').join(' ');
+  }
+
+  function buildLifts(shot) {
+    S.lifts = [];
+    el.twins.replaceChildren(); el.layers.replaceChildren();
+    // 1. free-standing layers (images or HTML snippets) positioned in UI px
+    for (const L of shot.layers || []) {
+      let node;
+      if (L.src) { node = new Image(); node.src = L.src; node.decoding = 'sync'; }
+      else { node = document.createElement('div'); node.innerHTML = L.html || ''; }
+      if (L.id) node.id = L.id;
+      node.style.cssText = `left:${L.x || 0}px;top:${L.y || 0}px;` + (L.width ? `width:${L.width}px;` : '') + (L.height ? `height:${L.height}px;` : '') +
+        (L.radius ? `border-radius:${L.radius}px;overflow:hidden;` : '') + (L.style || '');
+      el.layers.append(node);
+      S.lifts.push({ node, z: L.z || 0, shadow: L.shadow == null ? 0.22 : L.shadow, radius: L.radius, t: L.t, baseOpacity: L.opacity == null ? 1 : L.opacity, layer: true });
+    }
+    // 2. elements of inline HTML lifted in place: data-z="40" or shot.lift
+    if (S.type === 'html') {
+      const picked = new Map();
+      for (const n of el.content.querySelectorAll('[data-z]')) picked.set(n, { z: parseFloat(n.dataset.z) || 0, shadow: n.dataset.shadow == null ? 0.22 : parseFloat(n.dataset.shadow) });
+      for (const L of shot.lift || []) for (const n of el.content.querySelectorAll(L.selector)) picked.set(n, { z: L.z || 0, shadow: L.shadow == null ? 0.22 : L.shadow, t: L.t });
+      for (const [node, o] of picked) {
+        // every ancestor up to the plane must keep its children in 3D
+        for (let a = node.parentElement; a && a !== el.surface; a = a.parentElement) {
+          const cs = getComputedStyle(a);
+          const flatBy = ['overflow', 'filter', 'clipPath', 'maskImage', 'mixBlendMode'].find((k) => !['visible', 'none', 'normal'].includes(cs[k])) || (parseFloat(cs.opacity) < 1 ? 'opacity' : null);
+          if (flatBy) S.problems.push(`lift of ${describe(node)} is flattened by "${flatBy}" on ancestor ${describe(a)}`);
+          a.style.transformStyle = 'preserve-3d';
+        }
+        S.lifts.push({ node, ...o });
+      }
+    } else if ((shot.lift || []).length) {
+      S.problems.push('"lift" only works with source.type "html" (inline). For url/image sources use "layers" (see capture-layers.mjs).');
+    }
+  }
+  const describe = (n) => n.tagName.toLowerCase() + (n.id ? '#' + n.id : '') + (n.classList.length ? '.' + [...n.classList].join('.') : '');
+
+  function buildTwins() {
+    // Each lifted box casts a blurred dark copy of itself: one on the plane, and one on the highest
+    // lifted box underneath it (clipped to that box), so stacked layers still read as stacked.
+    flat((p, q) => {
+      for (const L of S.lifts) {
+        const r = L.node.getBoundingClientRect();
+        L.rect = { x: (r.left - p.left) / q, y: (r.top - p.top) / q, w: r.width / q, h: r.height / q };
+        L.css = L.radius != null ? L.radius + 'px' : getComputedStyle(L.node).borderRadius;
+        L.parent = S.lifts.find((o) => o !== L && o.node.contains(L.node)) || null;
+        L.twins = [];
+      }
+      const absZ = (L) => L.z + (L.parent ? absZ(L.parent) : 0);
+      const hit = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+      const blob = (L, ox, oy) => {
+        const t = document.createElement('i');
+        t.style.cssText = `left:${L.rect.x - ox}px;top:${L.rect.y - oy}px;width:${L.rect.w}px;height:${L.rect.h}px;border-radius:${L.css};background:rgb(${S.look.shadowColor})`;
+        return t;
+      };
+      for (const L of S.lifts) {
+        if (!(L.shadow > 0) || !L.z || !L.rect.w) continue;
+        const onPlane = blob(L, 0, 0);
+        el.twins.append(onPlane);
+        L.twins.push({ node: onPlane, on: null });
+        const under = S.lifts.filter((o) => o !== L && o !== L.parent && !L.node.contains(o.node) && o.rect.w && absZ(o) < absZ(L) && hit(o.rect, L.rect))
+          .sort((x, y) => absZ(y) - absZ(x))[0];
+        if (under) {
+          const wrap = document.createElement('i');
+          wrap.style.cssText = `left:${under.rect.x}px;top:${under.rect.y}px;width:${under.rect.w}px;height:${under.rect.h}px;border-radius:${under.css};overflow:hidden`;
+          const inner = blob(L, under.rect.x, under.rect.y);
+          inner.style.position = 'absolute';
+          wrap.append(inner);
+          el.twins.append(wrap);
+          L.twins.push({ node: inner, wrap, on: under });
+        }
+      }
+    });
+    S.maxZ = Math.max(0, ...S.lifts.map((L) => L.z + (L.parent ? L.parent.z : 0)));
+  }
+
+  function applyLifts(explode, t) {
+    for (const L of S.lifts) {
+      L.appear = L.t == null ? 1 : clamp((t - L.t) / 0.35, 0, 1);
+      L.own = L.z * explode * EASE.out(L.appear);
+    }
+    const height = (L) => L.own + (L.parent ? height(L.parent) : 0);
+    for (const L of S.lifts) {
+      L.node.style.translate = `0 0 ${L.own.toFixed(2)}px`;
+      if (L.layer) L.node.style.opacity = L.baseOpacity * (L.t == null ? 1 : clamp((t - L.t) / 0.2, 0, 1));
+      for (const tw of L.twins || []) {
+        const floor = tw.on ? height(tw.on) : 0;
+        const a = Math.max(0, height(L) - floor);
+        if (tw.wrap) tw.wrap.style.transform = `translateZ(${(floor + 0.6).toFixed(2)}px)`;
+        tw.node.style.transform = tw.wrap ? `translate(${(a * 0.18).toFixed(2)}px, ${(a * 0.42).toFixed(2)}px)` : `translate3d(${(a * 0.18).toFixed(2)}px, ${(a * 0.42).toFixed(2)}px, 0.5px)`;
+        tw.node.style.filter = `blur(${(4 + a * 0.45).toFixed(2)}px)`;
+        tw.node.style.opacity = (L.shadow * clamp(a / 12, 0, 1) * L.appear).toFixed(3);
+      }
+    }
+  }
+
+  // ---------------------------------------------------------------------------------
+  // Actions: things that happen in the UI while the camera moves
+  // ---------------------------------------------------------------------------------
+  function setValue(node, value) {
+    if ('value' in node) {
+      const proto = node instanceof (node.ownerDocument.defaultView.HTMLTextAreaElement) ? node.ownerDocument.defaultView.HTMLTextAreaElement.prototype : node.ownerDocument.defaultView.HTMLInputElement.prototype;
+      const setter = Object.getOwnPropertyDescriptor(proto, 'value');
+      if (setter && setter.set) setter.set.call(node, value); else node.value = value;
+    } else node.textContent = value;
+    node.dispatchEvent(new (node.ownerDocument.defaultView.Event)('input', { bubbles: true }));
+  }
+  function fire(node, types) {
+    const win = node.ownerDocument.defaultView;
+    const r = node.getBoundingClientRect();
+    const init = { bubbles: true, cancelable: true, composed: true, view: win, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2, button: 0 };
+    for (const type of types) {
+      const Ctor = type.startsWith('pointer') ? win.PointerEvent : win.MouseEvent;
+      node.dispatchEvent(new Ctor(type, { ...init, bubbles: !/enter|leave/.test(type) }));
+    }
+  }
+  function runAction(a, t) {
+    const doc = contentDoc();
+    const win = contentWin();
+    const q = (sel) => { const h = findEl(sel); return h && h.node; };
+    if (a.click != null) {
+      const node = typeof a.click === 'string' ? q(a.click) : null;
+      if (node) { fire(node, ['pointerdown', 'mousedown', 'pointerup', 'mouseup']); if (node.matches('input, textarea, select, [contenteditable]')) node.focus({ preventScroll: true }); node.click(); }
+      else if (typeof a.click === 'string') S.problems.push('click target not found: ' + a.click);
+    }
+    if (a.hover != null) {
+      const node = q(a.hover);
+      if (S.hovered && S.hovered !== node) { fire(S.hovered, ['pointerout', 'pointerleave', 'mouseout', 'mouseleave']); S.hovered.removeAttribute('data-pv-hover'); }
+      if (node) { fire(node, ['pointerover', 'pointerenter', 'mouseover', 'mouseenter', 'pointermove', 'mousemove']); node.setAttribute('data-pv-hover', ''); S.hovered = node; }
+    }
+    if (a.key != null && doc) {
+      const node = (a.selector && q(a.selector)) || doc.activeElement || doc.body;
+      for (const type of ['keydown', 'keyup']) node.dispatchEvent(new (node.ownerDocument.defaultView.KeyboardEvent)(type, { key: a.key, code: a.code || a.key, bubbles: true, cancelable: true }));
+    }
+    if (a.eval != null && win) { try { win.eval(a.eval); } catch (e) { S.problems.push('eval failed: ' + e.message); } }
+  }
+  function applyActions(t) {
+    const acts = S.actions;
+    // one-shot actions fire when playback crosses their time
+    for (const a of acts) {
+      if (!a.fired && t >= a.t && (a.click != null || a.hover != null || a.key != null || a.eval != null)) { a.fired = true; runAction(a, t); }
+    }
+    // typing: number of visible characters is a pure function of time
+    for (const a of acts) {
+      if (a.type == null || t < a.t) continue;
+      const n = Math.min(a.text.length, Math.floor((t - a.t) * (a.cps || 22)) + 1);
+      if (n !== a.typed) {
+        const hit = findEl(a.type);
+        if (hit) { if (!a.typed && hit.node.focus) hit.node.focus({ preventScroll: true }); setValue(hit.node, (a.append ? (a.before ?? (a.before = hit.node.value ?? hit.node.textContent ?? '')) : '') + a.text.slice(0, n)); }
+        a.typed = n;
+      }
+    }
+    // scrolling
+    let sx = S.scroll0[0], sy = S.scroll0[1];
+    for (const a of acts) {
+      if (a.scroll == null || t < a.t) continue;
+      if (a.to == null) {
+        if (typeof a.scroll === 'number') a.to = [sx, a.scroll];
+        else if (Array.isArray(a.scroll)) a.to = a.scroll;
+        else { const b = boxOf(a.scroll); const cur = currentScroll(); a.to = b ? [cur[0], Math.max(0, b.y + cur[1] - (a.margin == null ? 120 : a.margin))] : [sx, sy]; }
+        a.from = [sx, sy];
+      }
+      const u = easeFn(a.ease, 'inOut')(clamp((t - a.t) / (a.dur || 1), 0, 1));
+      sx = lerp(a.from[0], a.to[0], u); sy = lerp(a.from[1], a.to[1], u);
+    }
+    if (sx !== S.scroll[0] || sy !== S.scroll[1]) {
+      S.scroll = [sx, sy];
+      const win = contentWin();
+      if (S.type === 'url' && win) win.scrollTo(sx, sy);
+      else if (S.type === 'image' || S.type === 'video') applyMediaScroll();
+      else if (S.type === 'html') el.content.style.transform = `translate(${-sx}px, ${-sy}px)`;
+    }
+  }
+  function currentScroll() {
+    const win = contentWin();
+    if (S.type === 'url' && win) return [win.scrollX, win.scrollY];
+    return S.scroll;
+  }
+
+  // ---------------------------------------------------------------------------------
+  // Camera
+  // ---------------------------------------------------------------------------------
+  function buildCamera(shot) {
+    const dur = shot.duration || 4;
+    let kfs;
+    const cam = shot.camera || { preset: 'oblique' };
+    if (Array.isArray(cam)) {
+      let prev = { ...CAM_DEFAULT };
+      kfs = cam.map((k, i) => {
+        const base = k.preset ? { ...prev, ...strip(PRESETS[k.preset]) } : prev;
+        const merged = { ...base, ...k, t: k.t == null ? (i === 0 ? 0 : dur) : k.t };
+        if (k.zoom != null && k.fill == null) merged.fill = null; // an explicit zoom ends an inherited fill
+        prev = { ...merged }; delete prev.ease; delete prev.preset;
+        return merged;
+      });
+    } else {
+      const preset = PRESETS[cam.preset || (cam.move === 'flyover' ? 'flyover' : '')] || {};
+      const a = { ...CAM_DEFAULT, ...strip(preset), ...cam, t: 0 };
+      // "move": one named camera move per shot, instead of the preset's small combined drift
+      //   pan  - slide along the UI at constant speed, nothing else changes
+      //   hold - locked off; the UI is the motion
+      //   push - slow move in (or out), nothing else changes
+      //   arc  - orbit around the target, which stays put and in focus
+      //   flyover - one take over a whole page: glide down it, rise overhead, dive back to where it began
+      const mv = cam.move;
+      let d = cam.drift === false || mv === 'hold' ? {} : mv ? {} : { ...(preset.drift || {}), ...(cam.drift || {}) };
+      const b = { ...a, t: dur, ease: cam.ease || (mv === 'arc' ? 'cruise' : 'linear') };
+      if (mv === 'push') d = { zoom: cam.amount || 1.05 };
+      if (mv === 'arc') { const deg = cam.degrees == null ? 22 : cam.degrees, ax = cam.axis || 'yaw'; a[ax] = (a[ax] || 0) - deg / 2; b[ax] = (b[ax] || 0) + deg / 2; }
+      if (mv === 'pan') {
+        const dir = { right: [1, 0], left: [-1, 0], down: [0, 1], up: [0, -1] }[cam.direction || 'right'] || [1, 0];
+        const speed = cam.speed == null ? 0.06 : cam.speed; // frame widths per second on screen
+        a.track = dir.map((v) => -v * speed * dur * 0.5); b.track = dir.map((v) => v * speed * dur * 0.5);
+      }
+      for (const k of ['pitch', 'yaw', 'turn', 'roll', 'fov', 'dof', 'blur', 'explode']) if (d[k]) b[k] = a[k] + d[k];
+      if (d.zoom) b.zoomMul = d.zoom;
+      if (d.pan) b.pan = d.pan; // fraction of UI width, resolved once the target is known
+      if (d.offset) b.offset = [(a.offset?.[0] || 0) + d.offset[0], (a.offset?.[1] || 0) + d.offset[1]];
+      if (d.target) b.target = d.target;
+      kfs = [a, b];
+      if (mv === 'flyover') {
+        // Shares of the shot: glide, rise, overhead hold; the dive takes the rest. The glide runs at one
+        // steady speed (eased at both ends only), the overhead view is flat, sharp and shows the whole page.
+        const ph = { glide: 0.6, rise: 0.15, overhead: 0.07, ...(cam.phases || {}) };
+        const t1 = ph.glide * dur, t2 = t1 + ph.rise * dur, t3 = t2 + ph.overhead * dur;
+        const low = { ...a }; delete low.move;
+        const over = { ...low, pitch: 0, yaw: 0, turn: 0, roll: 0, dof: 0, offset: [0, 0], target: null, fill: null, rail: 0.5, fitPage: cam.fit == null ? 0.88 : cam.fit };
+        kfs = [
+          { ...low, t: 0, rail: 0 },
+          { ...low, t: t1, target: null, rail: 1, ease: 'cruise' },
+          { ...over, t: t2, ease: 'inOut' },
+          { ...over, t: t3, zoomMul: 1.035, ease: 'linear' },
+          { ...low, t: dur, rail: 0, ease: 'inOut' },
+        ];
+        S.fly = { glide: ph.glide * dur };
+      }
+    }
+    kfs.sort((x, y) => x.t - y.t);
+    S.kfs = kfs;
+  }
+  const strip = (p = {}) => { const { drift, dofShape, dofBand, ...rest } = p; return rest; };
+  function resolveCamera() {
+    let last = [S.uiW / 2, S.uiH / 2];
+    for (const k of S.kfs) {
+      k.pt = k.target == null ? last : pointOf(k.target, last);
+      if (k.zoom0 == null) k.zoom0 = k.zoom;
+      let z = k.zoom0;
+      if (k.fill != null) {
+        // "fill": the target element spans this fraction of the frame width
+        const b = k.target == null ? null : boxOf(k.target);
+        if (b && b.w > 0) z = (k.fill * S.uiW) / b.w;
+        else if (!S.warned.has('fill')) { S.warned.add('fill'); S.problems.push('camera.fill needs a target with a width (a selector or [x, y, w, h]); using zoom instead'); }
+      }
+      // a fly-over's rail runs down the middle of the page, from half a screen below its top to half a screen above its foot
+      if (k.rail != null && k.target == null) {
+        const vh = Math.min(S.viewH || S.uiW * 0.625, S.uiH), y0 = Math.min(S.uiH / 2, vh * 0.42), y1 = Math.max(S.uiH / 2, S.uiH - vh * 0.42);
+        k.pt = [S.uiW / 2, y0 + (y1 - y0) * k.rail];
+        if (S.fly && k.rail === 1) S.fly.px = y1 - y0;
+      }
+      if (k.fitPage != null) { const { W, H } = frame(); z = Math.min(k.fitPage, (k.fitPage * H * S.uiW) / (W * S.uiH)); } // the whole page inside the frame
+      k.zoom = z * (k.zoomMul || 1);
+      // a pan is given as on-screen speed, so its length in UI px depends on how close the camera is
+      if (k.track) k.pt = [k.pt[0] + (k.track[0] * S.uiW) / k.zoom, k.pt[1] + (k.track[1] * S.uiW) / k.zoom];
+      if (k.pan) k.pt = [k.pt[0] + k.pan[0] * S.uiW, k.pt[1] + k.pan[1] * S.uiW];
+      last = k.track ? [k.pt[0] - (k.track[0] * S.uiW) / k.zoom, k.pt[1] - (k.track[1] * S.uiW) / k.zoom] : k.pt;
+    }
+  }
+  function flyInfo() {
+    if (!S.fly || !S.fly.px) return null;
+    const vh = Math.min(S.viewH || S.uiW * 0.625, S.uiH);
+    return { speed: (S.fly.px * S.kfs[0].zoom) / S.uiW / S.fly.glide / 0.75, screens: S.uiH / vh, glide: S.fly.glide };
+  }
+  function cameraAt(t) {
+    const k = S.kfs;
+    if (t <= k[0].t) return view(k[0], k[0], 0);
+    for (let i = 0; i < k.length - 1; i++) {
+      if (t <= k[i + 1].t) {
+        const span = k[i + 1].t - k[i].t;
+        const u = easeFn(k[i + 1].ease, 'inOut')(span > 0 ? (t - k[i].t) / span : 1);
+        return view(k[i], k[i + 1], u);
+      }
+    }
+    return view(k[k.length - 1], k[k.length - 1], 0);
+  }
+  function view(a, b, u) {
+    const off = (k) => k.offset || [0, 0];
+    return {
+      pitch: lerp(a.pitch, b.pitch, u), yaw: lerp(a.yaw, b.yaw, u), turn: lerp(a.turn, b.turn, u), roll: lerp(a.roll, b.roll, u),
+      fov: lerp(a.fov, b.fov, u), zoom: Math.exp(lerp(Math.log(a.zoom), Math.log(b.zoom), u)),
+      dof: lerp(a.dof, b.dof, u), blur: lerp(a.blur || 0, b.blur || 0, u), explode: lerp(a.explode, b.explode, u),
+      x: lerp(a.pt[0], b.pt[0], u), y: lerp(a.pt[1], b.pt[1], u),
+      ox: lerp(off(a)[0], off(b)[0], u), oy: lerp(off(a)[1], off(b)[1], u),
+    };
+  }
+
+  // ---------------------------------------------------------------------------------
+  // Room: background, depth of field, haze, vignette, grain
+  // ---------------------------------------------------------------------------------
+  const DOF_LAYERS = 8;
+  function buildRoom(shot) {
+    const base = typeof shot.look === 'string' ? LOOKS[shot.look] : null;
+    const look = S.look = { ...LOOKS['studio-light'], ...(base || {}), ...(typeof shot.look === 'object' ? { ...(LOOKS[shot.look.base] || {}), ...shot.look } : {}) };
+    look.dark = luminance(look.bg) < 0.4;
+    el.root.style.background = look.bg;
+    el.bg.style.background = `radial-gradient(ellipse 85% 75% at ${look.glowAt[0]}% ${look.glowAt[1]}%, ${look.glow} 0%, ${look.bg} 100%)`;
+    el.vignette.style.background = look.vignette > 0
+      ? `radial-gradient(ellipse 78% 78% at 50% 50%, rgba(${look.vignetteColor},0) 45%, rgba(${look.vignetteColor},${look.vignette}) 100%)` : 'none';
+    el.grain.style.backgroundImage = look.grain > 0 ? `url(${noiseTile()})` : 'none';
+    el.grain.style.opacity = look.grain;
+
+    const cam0 = Array.isArray(shot.camera) ? shot.camera[0] || {} : shot.camera || {};
+    const d = S.dofOpt = { strength: 1, band: (PRESETS[cam0.preset] || {}).dofBand || 0.13, focus: 0, maxBlur: 0.011, shape: (PRESETS[cam0.preset] || {}).dofShape || 'tilt', ...(shot.dof === false ? { strength: 0 } : shot.dof || {}) };
+    // Depth of field is a stack of viewport-sized backdrop blurs, each masked by a gradient that
+    // runs along the "away" direction. Blur has to grow linearly with distance from the focus line
+    // (that is what a real lens does to a tilted plane); stacked blurs add in quadrature, hence sqrt.
+    el.fx.replaceChildren();
+    const haze = document.createElement('div');
+    el.fx.append(haze);
+    S.haze = haze;
+    S.dofLayers = [];
+    S.fxKey = '';
+    const wantTilt = d.strength > 0 && (d.shape === 'tilt' || d.shape === 'both');
+    const wantRad = d.strength > 0 && (d.shape === 'radial' || d.shape === 'both');
+    for (let i = 1; wantTilt && i <= DOF_LAYERS; i++) {
+      const L = document.createElement('div');
+      el.fx.append(L);
+      S.dofLayers.push({ node: L, i, weight: Math.sqrt(2 * i - 1), blur: -1 });
+    }
+    // Radial ("lens") blur: sharp around the subject, soft towards every edge of the frame.
+    S.radLayers = [];
+    for (let i = 1; wantRad && i <= RAD_LAYERS; i++) {
+      const L = document.createElement('div');
+      el.fx.append(L);
+      S.radLayers.push({ node: L, e0: (i - 1) / RAD_LAYERS, e1: i / RAD_LAYERS, weight: Math.sqrt(2 * i - 1), blur: -1 });
+    }
+    // Whole-frame defocus, for pulling focus in and out.
+    S.rack = null;
+    if (shot.focusIn || shot.focusOut || (Array.isArray(shot.camera) ? shot.camera : [shot.camera || {}]).some((k) => k.blur || (k.drift && k.drift.blur))) {
+      S.rack = document.createElement('div');
+      el.fx.append(S.rack);
+    }
+    S.rackBlur = -1;
+    // A soft transition (focusIn / focusOut) also washes the picture toward the room's colour, so two
+    // shots meet in an almost empty frame instead of a smear of both.
+    S.wash = null;
+    if (shot.focusIn || shot.focusOut) { S.wash = document.createElement('div'); S.wash.style.cssText = `position:absolute;inset:0;background:${look.bg};opacity:0;pointer-events:none`; el.fx.append(S.wash); }
+  }
+  const RAD_LAYERS = 6;
+  const DOF_REACH = 1.1; // blur keeps growing until this far from the focus line (frame heights)
+  function luminance(hex) {
+    const m = /^#?([0-9a-f]{6}|[0-9a-f]{3})$/i.exec(String(hex).trim());
+    if (!m) return 1;
+    let h = m[1]; if (h.length === 3) h = [...h].map((c) => c + c).join('');
+    const [r, g, b] = [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16) / 255);
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  }
+  let noiseUrl = null;
+  function noiseTile() {
+    if (noiseUrl) return noiseUrl;
+    const c = document.createElement('canvas'); c.width = c.height = 192;
+    const g = c.getContext('2d'); const img = g.createImageData(192, 192);
+    let s = 1337;
+    for (let i = 0; i < img.data.length; i += 4) {
+      s = (s * 1664525 + 1013904223) >>> 0;
+      const v = (s >>> 24);
+      img.data[i] = img.data[i + 1] = img.data[i + 2] = v; img.data[i + 3] = 255;
+    }
+    g.putImageData(img, 0, 0);
+    return (noiseUrl = c.toDataURL('image/png'));
+  }
+
+  // ---------------------------------------------------------------------------------
+  // Draw one moment in time
+  // ---------------------------------------------------------------------------------
+  function draw(t) {
+    S.lastT = t;
+    const { W, H } = frame();
+    const c = cameraAt(t);
+    const f = (H / 2) / Math.tan((clamp(c.fov, 2, 120) * RAD) / 2);
+    const scale0 = W / S.uiW / S.rasterK;
+    const ox = c.ox * W, oy = c.oy * H;
+    const tz = f - f / Math.max(0.02, c.zoom);
+    const rot = `rotateZ(${c.roll.toFixed(4)}deg) rotateY(${c.turn.toFixed(4)}deg) rotateX(${c.pitch.toFixed(4)}deg) rotateZ(${c.yaw.toFixed(4)}deg)`;
+    el.view.style.perspective = f.toFixed(2) + 'px';
+    // The rig sits at depth tz, where everything is magnified by `zoom`: divide so offset stays a screen fraction.
+    const zm = Math.max(0.02, c.zoom);
+    el.rig.style.transform = `translate3d(${(ox / zm).toFixed(3)}px, ${(oy / zm).toFixed(3)}px, ${tz.toFixed(2)}px) ${rot} scale3d(${scale0.toFixed(6)}, ${scale0.toFixed(6)}, ${scale0.toFixed(6)})`;
+    el.plane.style.transform = `translate(${(-c.x).toFixed(3)}px, ${(-c.y).toFixed(3)}px)`;
+
+    // Which way is "away"? Read the plane normal out of the rotation matrix.
+    const m = new DOMMatrix(rot);
+    const nx = m.m31, ny = m.m32, nz = m.m33;
+    const tilt = Math.hypot(nx, ny) / Math.max(0.12, Math.abs(nz)); // tan of the angle off facing
+    const sign = nz >= 0 ? 1 : -1;
+    const far = Math.hypot(nx, ny) > 1e-5 ? [(nx * sign) / Math.hypot(nx, ny), (ny * sign) / Math.hypot(nx, ny)] : [0, -1];
+    const phi = Math.atan2(far[0], -far[1]) / RAD;
+    const d = S.dofOpt;
+    // Focus line passes through the camera target (shifted by dof.focus along the away axis).
+    const cx = W / 2 + ox + far[0] * d.focus * H, cy = H / 2 + oy + far[1] * d.focus * H;
+    // CSS gradient geometry, in the window's coordinates: the line runs through the box centre along `far`.
+    const vw = window.innerWidth, vh = window.innerHeight, vx = cx - VIEW.x, vy = cy - VIEW.y;
+    const len = Math.abs(vw * far[0]) + Math.abs(vh * far[1]);
+    const g0 = len / 2 + (vx - vw / 2) * far[0] + (vy - vh / 2) * far[1];
+    // "fit": the sharp zone is exactly as deep as the subject, so every corner of it is in focus
+    let band = d.band;
+    if (band === 'fit') {
+      band = 0.13;
+      const main = S.kfs.find((k) => k.target != null);
+      const b = main ? boxOf(main.target) : null;
+      if (b && b.w > 0) {
+        const reach = [[b.x, b.y], [b.x + b.w, b.y], [b.x, b.y + b.h], [b.x + b.w, b.y + b.h]]
+          .map((p) => project(p)).map((p) => Math.abs((p.x - cx) * far[0] + (p.y - cy) * far[1]));
+        band = clamp(Math.max(...reach) / H + 0.025, 0.05, 0.42);
+      }
+    }
+    band = Math.round(band * 500) / 500;
+    const key = [phi.toFixed(2), g0.toFixed(1), vx.toFixed(1), vy.toFixed(1), W, H, vw, vh, band].join();
+    if (key !== S.fxKey) {
+      S.fxKey = key;
+      const px = (v) => v.toFixed(1) + 'px';
+      for (const L of S.dofLayers) {
+        const e0 = band + (DOF_REACH - band) * ((L.i - 1) / DOF_LAYERS), e1 = band + (DOF_REACH - band) * (L.i / DOF_LAYERS);
+        const mask = `linear-gradient(${phi.toFixed(3)}deg, #000 ${px(g0 - e1 * H)}, transparent ${px(g0 - e0 * H)}, transparent ${px(g0 + e0 * H)}, #000 ${px(g0 + e1 * H)})`;
+        L.node.style.maskImage = mask; L.node.style.webkitMaskImage = mask;
+      }
+      // haze: distant parts of the floor wash out towards the room colour
+      // far side washes into the room; in dark rooms the near side also falls off a little, like light on a slab
+      const near = S.look.nearShade ? `linear-gradient(${phi.toFixed(3)}deg, rgba(0,0,0,${S.look.nearShade}) ${px(g0 - 0.7 * H)}, transparent ${px(g0 - band * 0.5 * H)}), ` : '';
+      S.haze.style.background = near + `linear-gradient(${phi.toFixed(3)}deg, transparent ${px(g0 + band * 0.5 * H)}, ${S.look.hazeColor} ${px(g0 + 0.75 * H)})`;
+      // radial masks: an ellipse around the focus point, sharp inside `band`, full blur at the frame edge
+      // wider than tall: interface subjects are mostly horizontal, so the sharp zone is a lying ellipse
+      const ry = Math.max(cy, H - cy) * 1.05, rx = Math.max(cx, W - cx) * 1.75;
+      const inner = clamp(band * 3.5, 0.2, 0.85); // share of the way to the frame edge that stays sharp
+      for (const L of S.radLayers) {
+        const p0 = (inner + (1 - inner) * L.e0) * 100, p1 = (inner + (1 - inner) * L.e1) * 100;
+        const mask = `radial-gradient(ellipse ${px(rx)} ${px(ry)} at ${px(vx)} ${px(vy)}, transparent ${p0.toFixed(2)}%, #000 ${p1.toFixed(2)}%)`;
+        L.node.style.maskImage = mask; L.node.style.webkitMaskImage = mask;
+      }
+    }
+    const setBlur = (L, b) => {
+      b = Math.round(b * 20) / 20;
+      if (b === L.blur) return;
+      L.blur = b;
+      const v = b > 0.05 ? `blur(${b}px)` : 'none';
+      L.node.style.backdropFilter = v; L.node.style.webkitBackdropFilter = v;
+    };
+    // tilt blur at the edge of the frame, in px: strength x tilt (relative to a 55 degree lay-back)
+    const tiltOn = d.shape === 'tilt' || d.shape === 'both';
+    const radOn = d.shape === 'radial' || d.shape === 'both';
+    const edge = tiltOn ? d.strength * c.dof * clamp(tilt / 1.428, 0, 1.6) * d.maxBlur * H * (radOn ? 0.75 : 1) : 0;
+    const unit = (edge * (DOF_REACH - band)) / (DOF_LAYERS * Math.max(0.08, 0.5 - band));
+    for (const L of S.dofLayers) setBlur(L, unit * L.weight);
+    // radial blur does not depend on tilt: it is the lens, not the geometry
+    const radEdge = radOn ? d.strength * c.dof * d.maxBlur * H * (tiltOn ? 0.6 : 1.15) : 0;
+    for (const L of S.radLayers) setBlur(L, (radEdge / Math.sqrt(2 * RAD_LAYERS - 1)) * L.weight);
+    // rack focus: camera.blur, plus the shot's focusIn / focusOut ramps
+    const dur = S.shot.duration || 4;
+    let rack = c.blur || 0, ramp = 0;
+    if (S.shot.focusIn) ramp = Math.max(ramp, 1 - EASE.out(clamp(t / S.shot.focusIn, 0, 1)));
+    if (S.shot.focusOut) ramp = Math.max(ramp, EASE.in(clamp((t - (dur - S.shot.focusOut)) / S.shot.focusOut, 0, 1)));
+    rack = Math.max(rack, ramp);
+    if (S.wash) S.wash.style.opacity = (Math.pow(ramp, 1.6) * (S.shot.wash == null ? 0.7 : S.shot.wash)).toFixed(3);
+    const rb = Math.round(rack * 0.03 * H * 10) / 10;
+    if (S.rack && rb !== S.rackBlur) { S.rackBlur = rb; const v = rb > 0.05 ? `blur(${rb}px)` : 'none'; S.rack.style.backdropFilter = v; S.rack.style.webkitBackdropFilter = v; }
+    const hz = S.look.haze * clamp(tilt / 1.428, 0, 1.2) * clamp(c.dof * d.strength + 0.25, 0, 1);
+    S.haze.style.opacity = clamp(hz, 0, 1).toFixed(3);
+
+    applyLifts(c.explode, t);
+    applyActions(t);
+  }
+
+  async function seekMedia(t) {
+    if (S.frames) {
+      let i = Math.round((S.videoStart + t * S.videoRate) * S.frames.fps);
+      i = S.videoLoop ? ((i % S.frames.count) + S.frames.count) % S.frames.count : clamp(i, 0, S.frames.count - 1);
+      if (i !== S.frames.last) { S.frames.last = i; S.frames.img.src = frameUrl(i); try { await S.frames.img.decode(); } catch {} }
+    } else if (S.video && S.manualVideo) {
+      const v = S.video;
+      let vt = S.videoStart + t * S.videoRate;
+      if (Number.isFinite(v.duration)) vt = S.videoLoop ? vt % v.duration : Math.min(vt, v.duration - 0.001);
+      if (Math.abs(v.currentTime - vt) > 1e-3) { const done = waitEvent(v, 'seeked', 2000).catch(() => {}); v.currentTime = vt; await done; }
+    }
+  }
+
+  // ---------------------------------------------------------------------------------
+  // Public API
+  // ---------------------------------------------------------------------------------
+  async function load(shot, opts = {}) {
+    while (cleanup.length) cleanup.pop()();
+    S = { rasterK: 1, shot, problems: [], warned: new Set(), anchors: opts.anchors || null, lifts: [], maxZ: 0, manualVideo: !!opts.manualVideo };
+    el.rig.style.transform = 'none'; el.plane.style.transform = 'none';
+    el.plane.style.zoom = '';
+    // A fly-over shows the whole page, from top to foot and as one sheet: it needs all of it on the plane.
+    if (shot.camera && !Array.isArray(shot.camera) && shot.camera.move === 'flyover') {
+      shot = S.shot = { ...shot, source: { ...(shot.source || {}), fullPage: true, maxHeight: (shot.source || {}).maxHeight || 16000 }, plane: { object: true, radius: 22, shadow: 0.34, shadowBlur: 90, ...(shot.plane || {}), extend: 0 } };
+    }
+    buildRoom(shot);
+    await loadSource(shot.source || {});
+    dressPlane(shot);
+    buildLifts(shot);
+    await Promise.all(S.lifts.filter((L) => L.node.tagName === 'IMG').map((L) => L.node.decode().catch(() => S.problems.push('layer image failed: ' + L.node.src))));
+    buildTwins();
+    S.actions = (shot.actions || []).map((a) => ({ ...a })).sort((a, b) => a.t - b.t);
+    S.scroll0 = [...S.scroll];
+    buildCamera(shot);
+    resolveCamera();
+    applyRaster(shot);
+    draw(0);
+    PV.ready = true;
+    return info();
+  }
+  // Chrome paints a 3D-transformed layer at its layout resolution and then magnifies it, so a tight
+  // close-up would show soft, stair-stepped text. Laying the whole plane out larger (CSS zoom) and
+  // folding the inverse into the rig's own 3D scale makes Chrome paint more pixels: crisp close-ups.
+  function applyRaster(shot) {
+    const { W } = frame();
+    const need = Math.max(...S.kfs.map((k) => k.zoom)) * (W / S.uiW);
+    const want = shot.source && shot.source.raster != null ? shot.source.raster : need;
+    const steps = [1, 1.5, 2, 3, 4];
+    let k = steps.find((v) => v >= Math.min(want, 4) - 0.05) || 4;
+    // Keep every layer within what the GPU can hold: beyond this Chrome silently drops content.
+    const dpr = window.devicePixelRatio || 1, MAX_W = 12000, MAX_H = 16000;
+    while (k > 1 && (S.uiW * k * dpr > MAX_W || S.uiH * k * dpr > MAX_H)) k = steps[steps.indexOf(k) - 1];
+    if (k < Math.min(want, 4) - 0.6) S.problems.push(`close-up resolution was reduced to fit a ${S.uiW} x ${S.uiH} px page; for a crisper close-up lower source.maxHeight or film a shorter page`);
+    S.rasterK = k;
+    el.plane.style.zoom = k === 1 ? '' : String(k);
+    if (S.paper) {
+      const roomW = Math.max(0, (MAX_W / (k * dpr) - S.uiW) / 2), roomH = Math.max(0, (MAX_H / (k * dpr) - S.uiH) / 2);
+      applyExtents([Math.min(S.extend[0], roomH), Math.min(S.extend[1], roomW), Math.min(S.extend[2], roomH), Math.min(S.extend[3], roomW)]);
+    }
+  }
+  const info = () => ({ raster: S.rasterK, innerWidth: S.iframe ? (() => { try { return S.iframe.contentWindow.innerWidth; } catch { return null; } })() : null, ui: [S.uiW, S.uiH], duration: S.shot.duration || 4, problems: S.problems, type: S.type, fly: flyInfo() });
+
+  async function seek(t) {
+    await seekMedia(t);
+    draw(t);
+    return S.problems;
+  }
+
+  // Where does a UI point land on screen right now? (for checking composition)
+  function project(target) {
+    const p = pointOf(target);
+    const probe = document.createElement('div');
+    probe.style.cssText = `position:absolute;left:${p[0]}px;top:${p[1]}px;width:0;height:0`;
+    el.plane.append(probe);
+    const r = probe.getBoundingClientRect(); probe.remove();
+    const { W, H } = frame();
+    return { x: r.left + VIEW.x, y: r.top + VIEW.y, fx: (r.left + VIEW.x) / W, fy: (r.top + VIEW.y) / H };
+  }
+
+  // Numbers the renderer's check reads: how much of the frame is UI, and where the subject sits.
+  function audit() {
+    const { W, H } = frame();
+    // "filled": over real UI (a card, a line of text, a control), as opposed to the sheet it sits on.
+    // Only measurable when the page's elements are in this document (inline html); else null.
+    const sheetArea = S.uiW * S.uiH, measurable = S.type === 'html';
+    const isThing = (e) => { if (!e || !el.plane.contains(e) || e === el.surface || e === el.content || e === S.paper || e === el.plane) return false; const a = (e.offsetWidth || 0) * (e.offsetHeight || 0); return a > 0 && a < sheetArea * 0.3; };
+    let hit = 0, n = 0, tiles = 0, things = 0;
+    for (let gy = 0; gy < 12; gy++) for (let gx = 0; gx < 20; gx++) {
+      n++;
+      const e = document.elementFromPoint(((gx + 0.5) / 20) * W, ((gy + 0.5) / 12) * H);
+      if (e && el.plane.contains(e)) hit++;
+      if (e && e.closest && e.closest('.tile')) tiles++; // a wall's own screens, as opposed to the paper between and around them
+      if (measurable && isThing(e)) things++;
+    }
+    let foot = 0;
+    for (let gx = 0; gx < 20; gx++) { const e = document.elementFromPoint(((gx + 0.5) / 20) * W, 0.965 * H); if (e && el.plane.contains(e)) foot++; }
+    const isUi = (x, y) => { const e = document.elementFromPoint(x, y); return !!(e && el.plane.contains(e)); };
+    const strip = (fn) => { let c = 0; for (let k = 0; k < 16; k++) if (fn((k + 0.5) / 16)) c++; return c / 16; };
+    const inWall = (x, y) => { const e = document.elementFromPoint(x, y); return !!(e && e.closest && e.closest('.wall')); };
+    const out = { cover: hit / n, tiles: tiles / n, filled: measurable ? things / n : null, foot: foot / 20, subject: null,
+      wallEdges: [strip((u) => inWall(u * W, 0.14 * H)), strip((u) => inWall(0.97 * W, u * H)), strip((u) => inWall(u * W, 0.95 * H)), strip((u) => inWall(0.03 * W, u * H))],
+      edges: [strip((u) => isUi(u * W, 0.04 * H)), strip((u) => isUi(0.975 * W, u * H)), strip((u) => isUi(u * W, 0.96 * H)), strip((u) => isUi(0.025 * W, u * H))],
+      fixed: (() => { const p = project(S.kfs[0].pt); return [p.fx, p.fy]; })() };
+    const main = S.kfs.find((k) => k.target != null);
+    const b = main ? boxOf(main.target) : null;
+    if (b && b.w > 0 && b.h > 0) {
+      const pts = [[b.x, b.y], [b.x + b.w, b.y], [b.x, b.y + b.h], [b.x + b.w, b.y + b.h]].map((p) => project(p));
+      const xs = pts.map((p) => p.x), ys = pts.map((p) => p.y);
+      // where the camera is actually aimed (the anchor inside the element), not the element's centre
+      const aim = project(pointOf(main.target));
+      out.subject = { w: (Math.max(...xs) - Math.min(...xs)) / W, cx: aim.fx, cy: aim.fy, anchored: typeof main.target === 'object' && !Array.isArray(main.target) && !!(main.target.anchor || main.target.offset) };
+    }
+    return out;
+  }
+
+  // Realtime preview: stage.html?shot=/path/to/shot.json  (space = pause, r = restart, s = next shot)
+  async function play(config) {
+    const shots = config.shots || [config];
+    let i = 0, t0 = performance.now(), paused = false, pausedAt = 0, token = {};
+    const my = token;
+    const start = async (n) => {
+      i = ((n % shots.length) + shots.length) % shots.length;
+      await load(shots[i]);
+      if (S.video) { S.video.currentTime = S.videoStart; S.video.playbackRate = S.videoRate || 1; S.video.loop = S.videoLoop; S.video.play().catch(() => {}); }
+      t0 = performance.now();
+    };
+    addEventListener('keydown', (e) => {
+      if (e.key === ' ') { paused = !paused; if (paused) pausedAt = performance.now(); else t0 += performance.now() - pausedAt; e.preventDefault(); }
+      if (e.key === 'r') start(i);
+      if (e.key === 's') start(i + 1);
+      if (e.key === 'h') el.hud.style.display = el.hud.style.display === 'block' ? 'none' : 'block';
+    });
+    if (new URLSearchParams(location.search).has('hud')) el.hud.style.display = 'block';
+    await start(0);
+    let busy = false;
+    const tick = async () => {
+      if (my !== token) return;
+      if (!paused && !busy) {
+        const t = (performance.now() - t0) / 1000;
+        const dur = S.shot.duration || 4;
+        if (t >= dur) { busy = true; await start(i + 1); busy = false; }
+        else { draw(t); el.hud.textContent = `shot ${i + 1}/${shots.length}  t=${t.toFixed(2)}s / ${dur}s` + (S.problems.length ? '\n' + S.problems.join('\n') : ''); }
+      }
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  }
+
+  const PV = (window.PV = { load, seek, play, project, audit, setView, info, PRESETS, LOOKS, ready: false, resolve: () => resolveCamera(), setAnchors: (a) => { S.anchors = a; resolveCamera(); } });
+
+  const q = new URLSearchParams(location.search);
+  if (q.get('shot')) {
+    fetch(q.get('shot')).then((r) => r.json()).then(play).catch((e) => { el.hud.style.display = 'block'; el.hud.textContent = 'Could not load shot: ' + e.message; });
+  }
+})();
+</script>
+</body>
+</html>

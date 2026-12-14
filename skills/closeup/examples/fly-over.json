@@ -1,0 +1,7 @@
+{
+  "output": { "width": 1920, "height": 1080, "fps": 60 },
+  "duration": 14,
+  "source": { "src": "demo-page.html", "width": 1440, "height": 900 },
+  "look": "studio-light",
+  "camera": { "move": "flyover" }
+}

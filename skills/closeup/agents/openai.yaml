@@ -1,0 +1,5 @@
+interface:
+  display_name: "Closeup"
+  short_description: "Frame real UI for launch videos, stills and live web pages"
+policy:
+  allow_implicit_invocation: true

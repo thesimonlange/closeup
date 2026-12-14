@@ -1,0 +1,88 @@
+{
+  "output": {
+    "width": 1920,
+    "height": 1080,
+    "fps": 60,
+    "dpr": 2
+  },
+  "shots": [
+    {
+      "duration": 6,
+      "source": {
+        "src": "demo-ui.html",
+        "width": 1440,
+        "height": 900
+      },
+      "look": {
+        "base": "clean",
+        "bg": "#fbfbf9",
+        "glow": "#fbfbf9"
+      },
+      "plane": {
+        "shadow": 0
+      },
+      "dof": {
+        "strength": 0.6
+      },
+      "camera": [
+        {
+          "t": 0,
+          "preset": "flat",
+          "zoom": 1,
+          "target": [
+            720,
+            450
+          ]
+        },
+        {
+          "t": 0.8,
+          "zoom": 1,
+          "target": [
+            720,
+            450
+          ]
+        },
+        {
+          "t": 2.2,
+          "target": "#seg",
+          "zoom": 2.2,
+          "pitch": 16,
+          "turn": -18,
+          "roll": 3,
+          "ease": "inOut"
+        },
+        {
+          "t": 4.2,
+          "target": "#card",
+          "zoom": 2.0,
+          "pitch": 20,
+          "turn": -14,
+          "roll": 2,
+          "ease": "linear"
+        },
+        {
+          "t": 5.6,
+          "target": [
+            720,
+            450
+          ],
+          "zoom": 1,
+          "pitch": 0,
+          "turn": 0,
+          "roll": 0,
+          "ease": "inOut"
+        }
+      ],
+      "actions": [
+        {
+          "t": 2.6,
+          "click": "[data-tab=search]"
+        },
+        {
+          "t": 4.0,
+          "click": "[data-tab=transcript]"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,14 @@
+{
+  "name": "closeup",
+  "description": "Closeup is a camera for your UI.",
+  "owner": {
+    "name": "Simon Tofteby"
+  },
+  "plugins": [
+    {
+      "name": "closeup",
+      "source": "./",
+      "description": "Turn real interfaces into launch videos, hero stills and interactive web sections with a camera in 3D space."
+    }
+  ]
+}

@@ -1,0 +1,236 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tally component board for Closeup</title>
+<style>
+  /* One dense board of Tally's components, the way the product lays them out side by side. The four
+     the reel films (#steps, #chart, #ask, #answer) are lifted (data-z) and play their own animation
+     with tally.play('steps' | 'chart' | 'ask' | 'answer'). Everything around them is there so that,
+     out of focus, it fills the frame: a component is never filmed alone on an empty sheet. */
+  .tc { --ink: #16171a; --muted: #6a6d75; --faint: #72757d; --line: #ebebe8; --paper: #ffffff; --wash: #f6f6f4; --accent: #cf3f0c; --accent-ink: #b93a0b; --accent-wash: #fff1ea; --ok: #1f7a52; --wire: #9db3d6;
+        position: relative; width: 2000px; height: 1720px; background: #fff; color: var(--ink);
+        font: 16px/1.5 -apple-system, "SF Pro Text", "Inter", "Segoe UI", sans-serif; -webkit-font-smoothing: antialiased; }
+  .tc * { box-sizing: border-box; }
+  .tc .card { position: absolute; background: var(--paper); border: 1px solid var(--line); border-radius: 18px; padding: 18px 20px; }
+  .tc .flat { box-shadow: 0 18px 40px -30px rgba(20, 22, 30, .3); }
+  .tc h3 { margin: 0; font-size: 16px; line-height: 1.3; }
+  .tc .k { font-size: 13px; line-height: 1.4; color: var(--muted); }
+  .tc .big { font-size: 34px; line-height: 1.2; font-weight: 700; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+  .tc .mid { font-size: 24px; line-height: 1.25; font-weight: 700; letter-spacing: -.01em; font-variant-numeric: tabular-nums; }
+  .tc .row { display: flex; align-items: center; gap: 12px; }
+  .tc .lines { margin-top: 12px; }
+  .tc .lines div { display: flex; justify-content: space-between; gap: 12px; padding: 9px 0; border-top: 1px solid var(--line); font-size: 15px; line-height: 1.4; }
+  .tc .lines span { color: var(--muted); }
+  .tc .lines time { font: 500 13px/1.5 ui-monospace, Menlo, monospace; color: var(--accent-ink); }
+  .tc .head { display: flex; align-items: center; gap: 12px; }
+  .tc .mark { width: 30px; height: 30px; border-radius: 9px; background: var(--ink); color: #fff; display: grid; place-items: center; font-weight: 700; font-size: 14px; flex: none; }
+  .tc .head div > b { display: block; font-size: 16px; line-height: 1.3; }
+  .tc .head div > span { display: block; font-size: 13px; line-height: 1.3; color: var(--muted); }
+  .tc .pill { margin-left: auto; font-size: 12px; font-weight: 600; line-height: 1.5; padding: 3px 10px; border-radius: 99px; background: var(--accent-wash); color: var(--accent-ink); white-space: nowrap; }
+  .tc .pill.done { background: #e4f2ea; color: var(--ok); }
+  .tc .pill.grey { background: var(--wash); color: var(--muted); }
+  .tc .logo { width: 28px; height: 28px; border-radius: 8px; display: grid; place-items: center; font-size: 13px; font-weight: 700; color: #fff; flex: none; }
+  .tc .drive { background: #2f66b8; } .tc .hub { background: #c2502a; } .tc .cal { background: #1f7a52; } .tc .slack { background: #5b2a6e; }
+  .tc .avatar { width: 32px; height: 32px; border-radius: 50%; background: var(--wash); display: grid; place-items: center; font-size: 12px; font-weight: 700; color: var(--ink); flex: none; }
+  .tc .toggle { width: 34px; height: 20px; border-radius: 99px; background: var(--ink); position: relative; flex: none; }
+  .tc .toggle::after { content: ""; position: absolute; right: 3px; top: 3px; width: 14px; height: 14px; border-radius: 50%; background: #fff; }
+  .tc .toggle.off { background: #dcdcd8; } .tc .toggle.off::after { right: auto; left: 3px; }
+  .tc svg.wires { position: absolute; left: 0; top: 0; overflow: visible; }
+  .tc svg.wires path { fill: none; stroke: var(--wire); stroke-width: 1.5; }
+  .tc svg.wires circle { fill: #fff; stroke: var(--wire); stroke-width: 1.5; }
+  .tc .mini { display: flex; align-items: flex-end; gap: 8px; height: 110px; margin-top: 14px; }
+  .tc .mini i { flex: 1; border-radius: 6px 6px 3px 3px; background: #ecebe7; }
+
+  /* A: the steps Tally works through after a call */
+  .tc #steps { left: 430px; top: 410px; width: 640px; height: 300px; padding: 18px 0 0; }
+  .tc #steps .head { padding: 0 22px; }
+  .tc .list { margin: 16px 16px 0; padding: 10px 14px; border-radius: 12px; background: var(--wash); display: flex; flex-direction: column; gap: 8px; min-height: 52px; }
+  .tc .step { display: flex; align-items: center; gap: 12px; font-size: 16px; line-height: 1.5; color: var(--muted); }
+  .tc .step.now { color: var(--ink); }
+  .tc .step i { width: 16px; height: 16px; flex: none; border-radius: 50%; border: 2px solid var(--line); border-top-color: var(--accent); }
+  .tc .step.now i { animation: spin .9s linear infinite; }
+  .tc .step.ok i { border: 0; border-radius: 0; background: none; position: relative; }
+  .tc .step.ok i::after { content: ""; position: absolute; left: 4px; top: 1px; width: 6px; height: 11px; border: solid var(--ok); border-width: 0 2px 2px 0; transform: rotate(45deg); }
+  .tc .enter { animation: enter .5s cubic-bezier(.2, .8, .2, 1) both; }
+
+  /* B: calls written down */
+  .tc #chart { left: 1100px; top: 410px; width: 620px; height: 310px; }
+  .tc .bars { position: absolute; left: 24px; right: 24px; bottom: 44px; height: 140px; display: flex; align-items: flex-end; gap: 14px; }
+  .tc .bars i { flex: 1; height: 0; border-radius: 8px 8px 4px 4px; background: #e9e8e4; transition: height .7s cubic-bezier(.2, .8, .2, 1); }
+  .tc .bars i.today { background: var(--accent); }
+  .tc .days { position: absolute; left: 24px; right: 24px; bottom: 16px; display: flex; gap: 14px; font-size: 13px; line-height: 1.5; color: var(--faint); }
+  .tc .days span { flex: 1; text-align: center; }
+
+  /* C: asking across every call, with its toolbar and the apps it reads beneath */
+  .tc #ask { left: 430px; top: 1090px; width: 640px; height: 190px; padding: 20px 22px; }
+  .tc #ask textarea { width: 100%; height: 60px; border: 0; outline: 0; resize: none; font: inherit; font-size: 19px; line-height: 1.5; color: var(--ink); background: transparent; padding: 0; }
+  .tc #ask textarea::placeholder { color: var(--faint); }
+  .tc .chips { display: flex; gap: 10px; margin-top: 20px; }
+  .tc .chip { font-size: 14px; line-height: 1.5; padding: 6px 12px; border: 1px solid var(--line); border-radius: 99px; color: var(--muted); }
+  .tc #tools { left: 446px; top: 1250px; width: 608px; height: 130px; padding: 52px 22px 0; display: flex; align-items: center; gap: 12px; }
+  .tc #tools .when { font-size: 15px; line-height: 1.6; color: var(--muted); }
+  .tc #tools .mic { width: 40px; height: 40px; display: grid; place-items: center; margin-left: 8px; }
+  .tc #tools .mic svg { width: 18px; height: 18px; stroke: var(--muted); fill: none; stroke-width: 1.8; }
+  .tc #tools .send { width: 40px; height: 40px; border-radius: 12px; background: #ececea; display: grid; place-items: center; transition: background .25s ease; }
+  .tc #tools .send svg { width: 18px; height: 18px; stroke: #fff; fill: none; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+  .tc #tools.ready .send { background: var(--ink); }
+
+  /* D: the answer, with the moments it came from */
+  .tc #answer { left: 1100px; top: 1090px; width: 620px; height: 300px; }
+  .tc #answer p { margin: 16px 0 0; font-size: 19px; line-height: 1.5; min-height: 86px; }
+  .tc #answer p b { background: var(--accent-wash); border-radius: 4px; padding: 0 3px; font-weight: 600; }
+  .tc .cites { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 18px; }
+  .tc .cite { font-size: 14px; line-height: 1.5; padding: 6px 12px; border-radius: 99px; background: var(--wash); color: var(--muted); }
+  .tc .cite time { font: 500 13px/1.5 ui-monospace, Menlo, monospace; color: var(--accent-ink); margin-left: 6px; }
+
+  @keyframes spin { to { transform: rotate(360deg); } }
+  @keyframes enter { from { opacity: 0; transform: translateY(10px); filter: blur(5px); } to { opacity: 1; transform: none; filter: none; } }
+</style>
+</head>
+<body>
+<div class="tc">
+  <svg class="wires" width="2000" height="1720" aria-hidden="true">
+    <path d="M400 540 H430"/><circle cx="400" cy="540" r="4"/>
+    <path d="M560 710 V780"/><circle cx="560" cy="710" r="4"/>
+    <path d="M760 710 V745 Q760 760 775 760 H950 Q965 760 965 775 V780"/><circle cx="965" cy="780" r="4"/>
+    <path d="M1000 710 V740"/><circle cx="1000" cy="710" r="4"/>
+    <path d="M400 1190 H430"/><circle cx="400" cy="1190" r="4"/>
+    <path d="M1070 1170 H1100"/><circle cx="1070" cy="1170" r="4"/>
+  </svg>
+
+  <!-- top row -->
+  <div class="card flat" style="left:40px;top:40px;width:360px;height:250px">
+    <div class="row"><span class="avatar">IH</span><div><h3>Ida Holm</h3><div class="k">Sales · Northwind team</div></div></div>
+    <div class="lines"><div>Calendar<span>Connected</span></div><div>HubSpot<span>Connected</span></div><div>Drive<span>Connected</span></div></div>
+  </div>
+  <div class="card flat" style="left:430px;top:40px;width:640px;height:250px">
+    <div class="row"><h3>Today</h3><span class="pill grey">Tuesday 8 December</span></div>
+    <div class="row" style="margin-top:22px;gap:56px">
+      <div><div class="k">Calls</div><div class="mid">6</div></div>
+      <div><div class="k">Written up</div><div class="mid">5</div></div>
+      <div><div class="k">To do</div><div class="mid">4</div></div>
+      <div><div class="k">Talk time</div><div class="mid">3h 40m</div></div>
+    </div>
+    <div class="k" style="margin-top:22px">Next: Bager Kirk at 15:30</div>
+  </div>
+  <div class="card flat" style="left:1100px;top:40px;width:620px;height:250px">
+    <div class="row"><h3>Recent calls</h3><span class="pill grey">See all</span></div>
+    <div class="lines"><div>Nordlys Rejser<time>14:20</time></div><div>Bager Kirk<time>11:05</time></div><div>Havnens Værft<time>09:30</time></div><div>Lund &amp; Søn<time>Mon</time></div></div>
+  </div>
+  <div class="card flat" style="left:1750px;top:40px;width:210px;height:250px">
+    <div class="k">This month</div><div class="mid">112 calls</div>
+    <div class="mini" style="height:90px"><i style="height:40%"></i><i style="height:70%"></i><i style="height:55%"></i><i style="height:90%"></i></div>
+  </div>
+
+  <!-- row with A and B -->
+  <div class="card flat" style="left:40px;top:470px;width:360px;height:150px">
+    <div class="row"><span class="logo" style="background:var(--accent)">●</span><div><h3>New recording</h3><div class="k">Nordlys Rejser · 42 min</div></div></div>
+    <div class="k" style="margin-top:14px">Started 14:20 from the menu bar</div>
+  </div>
+  <div class="card" id="steps" data-z="40" data-shadow="0.16">
+    <div class="head"><span class="mark">T</span><div><b>Tally</b><span>Writing up the call with Nordlys Rejser</span></div><span class="pill" id="steps-state">Working</span></div>
+    <div class="list" id="steps-list"><div class="step now"><i></i>Matching the call to Nordlys Rejser</div></div>
+  </div>
+  <div class="card" id="chart" data-z="44" data-shadow="0.16">
+    <div class="row"><h3>Calls written down</h3><span class="pill">This week</span></div>
+    <div class="row" style="margin-top:8px;align-items:baseline"><span class="big" id="calls-n">0</span><span class="k" id="calls-delta" style="opacity:0;transition:opacity .4s">+12 on last week</span></div>
+    <div class="bars" id="bars"><i data-h="38"></i><i data-h="62"></i><i data-h="46"></i><i data-h="81"></i><i data-h="58"></i><i data-h="100" class="today"></i><i data-h="14"></i></div>
+    <div class="days"><span>W</span><span>T</span><span>F</span><span>S</span><span>M</span><span>T</span><span>W</span></div>
+  </div>
+  <div class="card flat" id="saved" style="left:1750px;top:410px;width:210px;height:310px">
+    <div class="k">Minutes saved</div><div class="mid" id="saved-n">0</div><div class="k">this week</div>
+    <div class="mini"><i style="height:30%"></i><i style="height:55%"></i><i style="height:45%"></i><i style="height:80%"></i><i style="height:65%"></i></div>
+  </div>
+
+  <!-- row under A and B -->
+  <div class="card flat" style="left:40px;top:750px;width:360px;height:230px">
+    <h3>Rules</h3>
+    <div class="lines"><div>Write up calls over 5 min<span class="toggle"></span></div><div>Skip internal calls<span class="toggle"></span></div><div>Ask before sending<span class="toggle off"></span></div></div>
+  </div>
+  <div class="card flat" style="left:430px;top:780px;width:200px;height:76px;padding:14px 16px"><div class="row"><span class="logo drive">D</span><div><h3 style="font-size:15px">Drive</h3><div class="k">contract.pdf</div></div></div></div>
+  <div class="card flat" style="left:650px;top:780px;width:200px;height:76px;padding:14px 16px"><div class="row"><span class="logo hub">H</span><div><h3 style="font-size:15px">HubSpot</h3><div class="k">Nordlys Rejser</div></div></div></div>
+  <div class="card flat" style="left:870px;top:780px;width:200px;height:76px;padding:14px 16px"><div class="row"><span class="logo cal">C</span><div><h3 style="font-size:15px">Calendar</h3><div class="k">Read &amp; book</div></div></div></div>
+  <div class="row" style="position:absolute;left:440px;top:880px;width:620px;justify-content:space-between"><span class="k">Ready</span><span class="k">Last run 2 min ago</span><span class="k">3 apps</span></div>
+  <div class="card flat" style="left:1100px;top:750px;width:620px;height:230px">
+    <div class="row"><h3>Minutes saved per day</h3><span class="pill grey">Last 2 weeks</span></div>
+    <div class="mini" style="height:130px"><i style="height:35%"></i><i style="height:50%"></i><i style="height:42%"></i><i style="height:70%"></i><i style="height:58%"></i><i style="height:66%"></i><i style="height:30%"></i><i style="height:48%"></i><i style="height:62%"></i><i style="height:55%"></i><i style="height:84%"></i><i style="height:72%"></i><i style="height:90%"></i><i style="height:40%"></i></div>
+  </div>
+  <div class="card flat" style="left:1750px;top:750px;width:210px;height:230px">
+    <div class="k">Next review</div><div class="mid">Tue 9:00</div><div class="k" style="margin-top:10px">Pricing, with Dana and Leo</div>
+  </div>
+
+  <!-- row with C and D -->
+  <div class="card flat" style="left:40px;top:1090px;width:360px;height:300px">
+    <h3>Saved questions</h3>
+    <div class="lines"><div>Who owns the Acme renewal?</div><div>What did we promise Halcyon?</div><div>Open to-dos from last week</div><div>Calls that mention pricing</div></div>
+  </div>
+  <div class="card flat" id="tools">
+    <span class="when">Last 30 days ⌄</span>
+    <span class="mic" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></span>
+    <span class="send" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></svg></span>
+  </div>
+  <div class="card" id="ask" data-z="40" data-shadow="0.16">
+    <textarea id="q" placeholder="Ask about any call…" aria-label="Ask Tally"></textarea>
+    <div class="chips"><span class="chip">+ Add a call</span><span class="chip">Only my calls</span></div>
+  </div>
+  <div class="card" id="answer" data-z="40" data-shadow="0.16">
+    <div class="head"><span class="mark">T</span><div><b>Two extra seats from January</b><span>From 2 calls with Nordlys Rejser</span></div><span class="pill done">Answered</span></div>
+    <p id="answer-text"></p>
+    <div class="cites" id="cites"></div>
+  </div>
+  <div class="card flat" style="left:1750px;top:1090px;width:210px;height:300px">
+    <div class="k">Owners</div>
+    <div class="lines"><div>Mia<span>4</span></div><div>Leo<span>3</span></div><div>Dana<span>2</span></div><div>Ida<span>1</span></div></div>
+  </div>
+
+  <!-- bottom row -->
+  <div class="card flat" style="left:40px;top:1420px;width:360px;height:260px">
+    <h3>Shortcuts</h3>
+    <div class="lines"><div>Start recording<span>⌥ ⌘ R</span></div><div>Ask Tally<span>⌥ ⌘ A</span></div><div>Last summary<span>⌥ ⌘ L</span></div></div>
+  </div>
+  <div class="card flat" style="left:430px;top:1420px;width:640px;height:130px">
+    <div class="row"><span class="k">Connect apps</span><span class="logo drive">D</span><span class="logo hub">H</span><span class="logo cal">C</span><span class="logo slack">S</span></div>
+    <div class="k" style="margin-top:14px">Searching 248 calls on this Mac</div>
+  </div>
+  <div class="card flat" style="left:1100px;top:1420px;width:620px;height:260px">
+    <h3>Sources</h3>
+    <div class="lines"><div>Renewal call · Nordlys Rejser<time>14:02</time></div><div>Renewal call · Nordlys Rejser<time>22:40</time></div><div>Follow-up · Nordlys Rejser<time>03:15</time></div></div>
+  </div>
+  <div class="card flat" style="left:1750px;top:1420px;width:210px;height:260px">
+    <div class="k">Stored on this Mac</div><div class="mid">2.1 GB</div><div class="k" style="margin-top:10px">Audio deleted after writing</div>
+  </div>
+</div>
+<script>
+  window.tally = (() => {
+    const $ = (s) => document.querySelector(s);
+    const steps = ['Pulling the contract from Drive', 'Checking seats in HubSpot', 'Writing five lines', 'Sending the summary to Ida'];
+    const reply = 'Nordlys Rejser takes <b>two extra seats from 1 January</b>, at the Teams price. Mia sends the contract <b>by Thursday</b>.';
+    const cites = [['Renewal call', '14:02'], ['Renewal call', '22:40'], ['Follow-up', '03:15']];
+    function addStep(text) {
+      const list = $('#steps-list');
+      for (const s of list.children) { s.classList.remove('now'); s.classList.add('ok'); }
+      const el = document.createElement('div'); el.className = 'step now enter'; el.innerHTML = '<i></i>' + text;
+      list.prepend(el);
+    }
+    function count(el, to, ms) {
+      const t0 = performance.now();
+      const tick = () => { const u = Math.min(1, (performance.now() - t0) / ms), e = 1 - Math.pow(1 - u, 3); el.textContent = Math.round(to * e).toLocaleString('en-GB'); if (u < 1) requestAnimationFrame(tick); };
+      requestAnimationFrame(tick);
+    }
+    const play = {
+      steps() { steps.forEach((s, i) => setTimeout(() => addStep(s), 450 + i * 750)); setTimeout(() => { const st = $('#steps-state'); st.textContent = 'Done'; st.classList.add('done'); for (const s of $('#steps-list').children) { s.classList.remove('now'); s.classList.add('ok'); } }, 450 + steps.length * 750); },
+      chart() { count($('#calls-n'), 37, 1600); count($('#saved-n'), 312, 1800); [...document.querySelectorAll('#bars i')].forEach((b, i) => setTimeout(() => { b.style.height = b.dataset.h + '%'; }, 150 + i * 90)); setTimeout(() => { $('#calls-delta').style.opacity = 1; }, 1500); },
+      ask() { $('#q').addEventListener('input', () => $('#tools').classList.toggle('ready', $('#q').value.length > 0)); },
+      answer() {
+        const words = reply.split(' '), out = $('#answer-text'); let i = 0;
+        const next = () => { out.innerHTML = words.slice(0, ++i).join(' '); if (i < words.length) setTimeout(next, 70); else cites.forEach(([n, t], k) => setTimeout(() => { const c = document.createElement('span'); c.className = 'cite enter'; c.innerHTML = n + '<time>' + t + '</time>'; $('#cites').append(c); }, 200 + k * 220)); };
+        setTimeout(next, 300);
+      },
+    };
+    return { play: (name) => play[name] && play[name]() };
+  })();
+</script>
+</body>
+</html>

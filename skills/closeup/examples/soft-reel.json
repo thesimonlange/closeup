@@ -1,0 +1,23 @@
+{
+  "output": { "width": 1080, "height": 1080, "fps": 60 },
+  "defaults": {
+    "source": { "type": "html", "src": "demo-components.html", "width": 1600, "height": 1200 },
+    "look": "clean",
+    "plane": { "extend": true, "shadow": 0 },
+    "dof": { "strength": 1.25 },
+    "camera": { "preset": "oblique", "pitch": 52, "yaw": -10, "fov": 30, "offset": [-0.1, -0.15], "drift": { "yaw": 1.5, "zoom": 1.025 } },
+    "duration": 3.8,
+    "focusIn": 0.5,
+    "focusOut": 0.5
+  },
+  "shots": [
+    { "camera": { "target": { "selector": "#steps", "anchor": [0.24, 0.3] }, "fill": 1.08 },
+      "actions": [ { "t": 0.1, "eval": "tally.play('steps')" } ] },
+    { "camera": { "target": { "selector": "#chart", "anchor": [0.3, 0.3] }, "fill": 0.92 },
+      "actions": [ { "t": 0.3, "eval": "tally.play('chart')" } ] },
+    { "camera": { "target": { "selector": "#ask", "anchor": [0.24, 0.32] }, "fill": 1.08 },
+      "actions": [ { "t": 0.1, "eval": "tally.play('ask')" }, { "t": 0.5, "type": "#q", "text": "What did Nordlys agree to on seats?", "cps": 18 } ] },
+    { "camera": { "target": { "selector": "#answer", "anchor": [0.24, 0.3] }, "fill": 1.08 },
+      "actions": [ { "t": 0.2, "eval": "tally.play('answer')" } ] }
+  ]
+}
