@@ -4,7 +4,7 @@
 
 # Closeup
 
-**A camera for your UI.** Turn a page, screenshot or recording into a launch video or a 4K still.
+**A camera for your UI.** Tell your agent what to show, and it films your interface as a launch video or a 4K still.
 
 [Watch the Orch launch video (14s)](media/orch-launch.mp4)
 
